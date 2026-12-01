@@ -151,6 +151,11 @@ function renderYariMamul(){
   const toplam = stokta.reduce((t,x)=>t+x.kalan,0);
   const gun = ts => Math.max(0, Math.floor((Date.now()-(ts||Date.now()))/86400000));
   const mamul = e => esc((typeof usMamulAdi==='function' && usMamulAdi(e))||'—');
+  /* Üst arama (01.12.2026) — tabloyu süzer, sayaçlar depodaki tüm parçalar */
+  const kel = stokAramaKelimeleri(stokSekmeArama.yarimamul);
+  const ymMetin = x => [x.e.talepNo, x.e.isEmriNo, (typeof usMamulAdi==='function' && usMamulAdi(x.e))||'', x.neden, x.aciklama, x.kullanimNotu, x.kaynak].join(' ');
+  const liste = kel.length ? stokta.filter(x => stokAramaUyar(kel, ymMetin(x))) : stokta;
+  const cikanGor = kel.length ? cikanlar.filter(c => stokAramaUyar(kel, ymMetin(c.x) + ' ' + (c.isEmri || '') + ' ' + (c.aciklama || ''))) : cikanlar;
   return `<div class="settings-wrap" style="max-width:none">
     <div class="notice" style="--nc:var(--accent);margin-bottom:14px"><div class="notice-sub">Final Kalite Kontrol'de ya da proses içinde hatalı bulunup <b>başka yerde işlenerek kullanılabilir</b> denen parçalar buraya kendiliğinden girer (ör. M6 kalıbında delik büyük işlendi → M8 kalıbında delik büyütülerek kullanılabilir). İleride o iş gelince buradan kullanılır.</div></div>
     <div class="stok-genel-kpi" style="padding:0 0 14px;grid-template-columns:repeat(3,1fr)">
@@ -158,8 +163,10 @@ function renderYariMamul(){
       <div class="sgk-card"><div class="sgk-num">${stokta.length}</div><div class="sgk-label">Kalem</div></div>
       <div class="sgk-card"><div class="sgk-num">${stokta.length ? gun(stokta[0].girisTs) : 0}</div><div class="sgk-label">En eski bekleyen (gün)</div></div>
     </div>
-    ${stokta.length ? `<div class="sg-table-wrap"><table><thead><tr><th>Giriş</th><th>Bekleme</th><th>Kaynak</th><th>İş emri</th><th>Mamul</th><th style="text-align:right">Adet</th><th>Neden</th><th>Nerede kullanılabilir</th><th></th></tr></thead><tbody>
-      ${stokta.map(x=>{ const e=x.e, g=gun(x.girisTs); return `<tr>
+    ${kel.length ? `<div style="font-size:12.5px;color:var(--text-muted);margin:0 0 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${ico('search', 14)} <span>"<b style="color:var(--text)">${esc(stokSekmeArama.yarimamul.trim())}</b>" araması: <b>${liste.length}</b> kalem${cikanGor.length ? ` · ${cikanGor.length} çıkış` : ''}</span><button class="btn-ghost" style="width:auto;padding:4px 10px;font-size:12px" onclick="stokAramaYaz('')">${ico('x', 12)} Aramayı temizle</button></div>` : ''}
+    ${stokta.length && kel.length && !liste.length ? `<div class="notice"><div class="notice-title">Depoda eşleşen yarı mamul yok</div></div>` : ''}
+    ${liste.length ? `<div class="sg-table-wrap"><table><thead><tr><th>Giriş</th><th>Bekleme</th><th>Kaynak</th><th>İş emri</th><th>Mamul</th><th style="text-align:right">Adet</th><th>Neden</th><th>Nerede kullanılabilir</th><th></th></tr></thead><tbody>
+      ${liste.map(x=>{ const e=x.e, g=gun(x.girisTs); return `<tr>
         <td class="mono" style="white-space:nowrap">${fmtDT(x.girisTs)}</td>
         <td style="color:${g>=90?'var(--danger)':g>=30?'var(--warn)':'var(--text-muted)'}">${g} gün</td>
         <td>${esc(x.kaynak)}</td>
@@ -171,10 +178,10 @@ function renderYariMamul(){
         <td style="white-space:nowrap">${canManageStock()?`<button class="btn-ghost" style="width:auto;padding:5px 10px" onclick="ymCikisAc('${escJs(x.key)}','kullanim')">Kullan</button>
           <button class="btn-ghost" style="width:auto;padding:5px 10px;color:var(--danger)" onclick="ymCikisAc('${escJs(x.key)}','hurda')">Hurda</button>`:''}</td>
       </tr>`; }).join('')}
-    </tbody></table></div>` : `<div class="notice" style="--nc:var(--success)"><div class="notice-title">Yarı mamul deposu boş</div><div class="notice-sub">FKK'da ya da proses içi uygunsuzlukta "Yarı mamul deposu" seçilince burada görünür.</div></div>`}
-    <button class="btn-ghost" style="width:auto;padding:8px 14px;margin-top:14px" onclick="ymGecmisAcik=!ymGecmisAcik; render()">${ymGecmisAcik?'Çıkışları gizle':`Çıkışlar (${cikanlar.length})`}</button>
+    </tbody></table></div>` : stokta.length ? '' : `<div class="notice" style="--nc:var(--success)"><div class="notice-title">Yarı mamul deposu boş</div><div class="notice-sub">FKK'da ya da proses içi uygunsuzlukta "Yarı mamul deposu" seçilince burada görünür.</div></div>`}
+    <button class="btn-ghost" style="width:auto;padding:8px 14px;margin-top:14px" onclick="ymGecmisAcik=!ymGecmisAcik; render()">${ymGecmisAcik?'Çıkışları gizle':`Çıkışlar (${cikanGor.length})`}</button>
     ${ymGecmisAcik ? `<div class="sg-table-wrap" style="margin-top:10px"><table><thead><tr><th>Tarih</th><th>Tür</th><th>Kaynak iş emri</th><th style="text-align:right">Adet</th><th>Kullanılan iş emri</th><th>Açıklama</th><th>Kim</th></tr></thead><tbody>
-      ${cikanlar.length ? cikanlar.map(c=>`<tr><td class="mono">${fmtDT(c.ts)}</td><td>${c.tur==='hurda'?'<span style="color:var(--danger)">Hurda</span>':'Kullanım'}</td>
+      ${cikanGor.length ? cikanGor.map(c=>`<tr><td class="mono">${fmtDT(c.ts)}</td><td>${c.tur==='hurda'?'<span style="color:var(--danger)">Hurda</span>':'Kullanım'}</td>
         <td class="mono">${esc(c.x.e.talepNo||c.x.e.isEmriNo||'—')}</td><td class="mono" style="text-align:right">${kaliteSayi(c.adet)}</td>
         <td class="mono">${esc(c.isEmri||'—')}</td><td>${esc(c.aciklama||'—')}</td><td style="color:var(--text-muted)">${esc(c.name||c.username||'')}</td></tr>`).join('')
         : `<tr><td colspan="7" style="color:var(--text-muted);padding:14px">Henüz çıkış yok.</td></tr>`}

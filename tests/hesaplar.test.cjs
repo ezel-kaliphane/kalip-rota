@@ -1043,3 +1043,27 @@ test('kesik parça girişi: 10 adet × 28 mm → 280 mm lot + giriş hareketi; k
   assert.equal(yazilan['stockItems/i8620/lots/L1/kesik/adet'], 7);
   assert.equal(yazilan['stockItems/i8620/lots/L1/boy'] != null, true);
 });
+
+test('Stok üst araması sekmeye göre: Bekleyenler kendi metnini tutar, Takım Durum tablosunu süzer, Genel Bakış eskisi gibi (01.12.2026)', () => {
+  const eskiRender = A.calistir('render'); A.ata('render', function(){});
+  A.ata('session', { username: 'SA', isSuperAdmin: true });
+  try{
+    A.ata('stokGenelArama', ''); A.ata('stokSubView', 'bekleyen');
+    A.ctx.stokAramaYaz('2610050011');
+    assert.equal(A.calistir('stokSubView'), 'bekleyen', 'sekme değişmez');
+    assert.equal(A.calistir('stokSekmeArama.bekleyen'), '2610050011');
+    assert.equal(A.calistir('stokGenelArama'), '', 'Genel Bakış araması etkilenmez');
+    assert.equal(A.ctx.stokUstArama().oku(), '2610050011');
+    A.ata('stokSubView', 'takim'); A.ata('toolAdminSubView', 'gecmis');
+    assert.equal(A.ctx.stokUstArama().oku(), A.calistir('toolListSearch'), 'Takım sekmesi kendi metnini gösterir');
+    A.ctx.stokAramaYaz('tnmg');
+    assert.equal(A.calistir('toolListSearch'), 'tnmg'); assert.equal(A.calistir('toolAdminSubView'), 'liste', 'Durum tablosuna geçer');
+    A.ctx.stokAramaYaz('');
+    A.ata('stokSubView', 'genel'); A.ctx.stokAramaYaz('4140');
+    assert.equal(A.calistir('stokGenelArama'), '4140');
+    assert.equal(A.ctx.stokAramaUyar(A.ctx.stokAramaKelimeleri('ışık 25'), 'IŞIK Ø25'), true, 'Türkçe büyük/küçük harf');
+  } finally {
+    A.ata('render', eskiRender); A.ata('stokGenelArama', ''); A.ata('stokSekmeArama', { bekleyen: '', yarimamul: '', isil: '' });
+    A.ata('stokListeModalTur', null); A.ata('stokListeAramaIle', false); A.ata('stokSubView', 'genel');
+  }
+});

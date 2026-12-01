@@ -388,6 +388,18 @@ function renderMalzemeBekleyen(){
      anlamsız olurdu; bu yüzden kalem sayılıyor. Kalemi silinmiş grup sayılmıyor. */
   const eksikKalem = grupListesi.filter(g => g.it && g.kullanilabilir < 0).length;
 
+  /* Üst arama (01.12.2026): hammadde adı tutarsa grubun tüm iş emirleri, yoksa yalnız tutan satırlar.
+     Stok / rezerve / kullanılabilir hesapları grubun TÜM satırlarıyla yapılmaya devam ediyor. */
+  const mbKel = stokAramaKelimeleri(stokSekmeArama.bekleyen);
+  const mbSatirMetni = s => [s.isEmriNo, s.talepNo, s.mamulAdi, s.caniasIstekNo, s.hammaddeKod, s.isaretleyenName, s.isaretleyenUsername].join(' ');
+  const mbGrupMetni = g => g.it ? [hammaddeEtiket(g.it), g.it.kod, g.it.cap, g.it.isim, typeof stokCanias === 'function' ? stokCanias(g.it) : g.it.canias, stokAciklama(g.it)].join(' ') : '';
+  const gorunenGruplar = !mbKel.length ? grupListesi : grupListesi.map(g => {
+    const gm = mbGrupMetni(g);
+    const gorunen = stokAramaUyar(mbKel, gm) ? g.satirlar : g.satirlar.filter(s => stokAramaUyar(mbKel, gm + ' ' + mbSatirMetni(s)));
+    return gorunen.length ? { ...g, gorunen } : null;
+  }).filter(Boolean);
+  const mbAramaQ = String(stokSekmeArama.bekleyen || '').trim();
+
   const kpi = (ikon, sayi, etiket, alt, uyari) => `
     <div class="sgk-card ${uyari?'uyari':''}">
       <div style="display:flex;justify-content:space-between;align-items:flex-start">
@@ -402,19 +414,19 @@ function renderMalzemeBekleyen(){
     <span>İş Emri</span><span>Mamul</span><span class="mb-sag">İ.E. Mik.</span><span class="mb-sag">Gereken</span>
     <span>İşaretleyen</span><span class="mb-sag">Bekleme</span><span class="mb-sag">İstek No</span></div>`;
 
-  const grupHtml = grupListesi.map(g=>{
+  const grupHtml = gorunenGruplar.map(g=>{
     const etiketMetin = g.it ? hammaddeEtiket(g.it) : '(kalem silinmiş)';
     const durum = !g.it ? { r:'var(--text-subtle)', t:'BİLİNMİYOR' }
       : g.kullanilabilir < 0 ? (g.stok <= 0 && !g.yolda ? { r:'var(--danger)', t: g.stok<0 ? 'NEGATİF' : 'STOK YOK' } : { r:'var(--danger)', t:'YETMİYOR' })
       : g.stok - g.rezerve < 0 ? { r:'var(--warn)', t:'SİPARİŞTE' }
       : { r:'var(--success)', t:'STOKTA VAR' };
     const birim = (g.it && g.it.birim) || '';
-    const acik = mbAcikGruplar.has(g.hid);
+    const acik = mbAcikGruplar.has(g.hid) || mbKel.length > 0;   // aramada eşleşen gruplar açık
     return `<div class="mb-grup ${acik?'acik':'kapali'}">
       <div class="mb-grup-ust" role="button" tabindex="0" aria-expanded="${acik}" onclick="mbGrupToggle('${escJs(g.hid)}')" onkeydown="if(event.target===this && (event.key==='Enter'||event.key===' ')){event.preventDefault(); mbGrupToggle('${escJs(g.hid)}')}" title="${acik?'İş emirlerini gizle':'İş emirlerini göster'}">
         <span class="mb-ok">${ico(acik?'chevronUp':'chevronDown',16)}</span>
         <span class="mb-kod">${esc(etiketMetin)}</span>
-        <span class="mb-adet">${g.satirlar.length} iş emri</span>
+        <span class="mb-adet">${g.gorunen && g.gorunen.length !== g.satirlar.length ? g.gorunen.length + ' / ' : ''}${g.satirlar.length} iş emri</span>
         <span class="matrix-tag" style="--sb:${durum.r}">${durum.t}</span>
         <span class="mb-olcu">${g.it && stokAciklama(g.it) ? esc(stokAciklama(g.it).slice(0,40))+' · ' : ''}Stok <b${g.stok<0?' style="color:var(--danger)"':''}>${g.stok} ${esc(birim)}</b>${g.yolda ? ` · Yolda <b>${g.yolda} ${esc(birim)}</b>` : ''} · Rezerve <b>${g.rezerve} ${esc(birim)}</b> · Kullanılabilir <b style="color:${g.kullanilabilir<0?'var(--danger)':'var(--success)'}">${g.kullanilabilir} ${esc(birim)}</b></span>
         ${(()=>{ const n = malzemeIstekNoYetkisi() ? malzemeBosBekleyenler(g.hid).length : 0;
@@ -425,7 +437,7 @@ function renderMalzemeBekleyen(){
       </div>
       ${acik ? `${mbSiparislerHtml(g)}
       ${basliklar}
-      ${g.satirlar.map(s=>{
+      ${(g.gorunen || g.satirlar).map(s=>{
         const bek = mbBeklemeMetni(s.isaretTs);
         const istek = String(s.caniasIstekNo||'').trim();
         const sd = malzemeIstekDurumu(s), pay = malzemeKesimPayi(s);
@@ -454,7 +466,8 @@ function renderMalzemeBekleyen(){
   }).join('');
 
   const gecmis = malzemeBekleyenArray().filter(x=>x.durum==='karsilandi')
-    .sort((a,b)=>(Number(b.karsilanmaTs)||0)-(Number(a.karsilanmaTs)||0)).slice(0,20);
+    .filter(x => !mbKel.length || stokAramaUyar(mbKel, mbSatirMetni(x) + ' ' + (x.karsilayanName || '')))
+    .sort((a,b)=>(Number(b.karsilanmaTs)||0)-(Number(a.karsilanmaTs)||0)).slice(0, mbKel.length ? 100 : 20);
 
   return `<div class="settings-wrap" style="max-width:none">
     <div class="stok-genel-kpi" style="padding:0 0 16px;grid-template-columns:repeat(4,1fr)">
@@ -471,19 +484,25 @@ function renderMalzemeBekleyen(){
         <button role="tab" aria-selected="${!mbGecmisAcik}" class="chip ${!mbGecmisAcik?'active':''}" onclick="mbGecmisAcik=false; render()">Bekleyenler <b>${aktif.length}</b></button>
         <button role="tab" aria-selected="${mbGecmisAcik}" class="chip ${mbGecmisAcik?'active':''}" onclick="mbGecmisAcik=true; render()">Karşılananlar</button>
       </span>
-      ${!mbGecmisAcik && grupListesi.length>1 ? (() => { const hepsi = grupListesi.every(g=>mbAcikGruplar.has(g.hid));
+      ${!mbGecmisAcik && !mbKel.length && grupListesi.length>1 ? (() => { const hepsi = grupListesi.every(g=>mbAcikGruplar.has(g.hid));
         return `<button class="btn-ghost" style="width:auto;padding:7px 12px;margin-left:auto;font-size:12.5px" onclick="mbTumGruplar(${!hepsi}, ${esc(JSON.stringify(grupListesi.map(g=>g.hid)))})">${ico(hepsi?'chevronUp':'chevronDown',14)} ${hepsi?'Hepsini kapat':'Hepsini aç'}</button>`; })() : ''}
     </div>
 
     ${mbGecmisAcik ? '' : mbExcelDugmeHtml() + mbExcelTopluHtml()}
-    ${mbGecmisAcik ? '' : aktif.length===0
+    ${mbAramaQ ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--text-muted);margin:0 0 10px">
+      ${ico('search', 14)} <span>"<b style="color:var(--text)">${esc(mbAramaQ)}</b>" araması: ${mbGecmisAcik ? `<b>${gecmis.length}</b> karşılanan kayıt` : `<b>${gorunenGruplar.reduce((t, g) => t + g.gorunen.length, 0)}</b> iş emri · ${gorunenGruplar.length} hammadde`}</span>
+      <button class="btn-ghost mb-mini" onclick="stokAramaYaz('')">${ico('x', 12)} Aramayı temizle</button></div>` : ''}
+    ${mbGecmisAcik ? '' : aktif.length && mbKel.length && !gorunenGruplar.length
+      ? `<div class="notice"><div class="notice-title">Eşleşen bekleyen iş emri yok</div>
+         <div class="notice-sub">İş emri no, talep no, mamul adı, hammadde ya da istek no ile arayabilirsiniz. Karşılanmışsa <b>Karşılananlar</b>'a bakın.</div></div>`
+      : aktif.length===0
       ? `<div class="notice" style="--nc:var(--success)"><div class="notice-title">Malzeme bekleyen iş emri yok</div>
          <div class="notice-sub">Şef malzemeliğe gidip aradığını bulamazsa buraya işaretler; iş emri o andan itibaren burada görünür.</div></div>`
       : grupHtml}
 
-    ${mbGecmisAcik ? `<div class="sec-h" style="margin-top:4px">Karşılananlar <span class="ayar-deger mono" style="margin-left:8px">son ${gecmis.length}</span></div>
+    ${mbGecmisAcik ? `<div class="sec-h" style="margin-top:4px">Karşılananlar <span class="ayar-deger mono" style="margin-left:8px">${mbKel.length ? gecmis.length + ' eşleşen' : 'son ' + gecmis.length}</span></div>
       <div class="sg-table-wrap"><table><thead><tr><th>İş Emri</th><th>Mamul</th><th>Hammadde</th><th>Gereken</th><th>İstek No</th><th>Bekledi</th><th>Karşılayan</th>${session.isSuperAdmin?'<th></th>':''}</tr></thead><tbody>
-      ${gecmis.length===0?`<tr><td colspan="8" style="color:var(--text-muted);padding:14px">Henüz karşılanan kayıt yok.</td></tr>`:gecmis.map(s=>{
+      ${gecmis.length===0?`<tr><td colspan="8" style="color:var(--text-muted);padding:14px">${mbKel.length ? 'Aramayla eşleşen karşılanan kayıt yok.' : 'Henüz karşılanan kayıt yok.'}</td></tr>`:gecmis.map(s=>{
         const sure = (Number(s.karsilanmaTs)||0) - (Number(s.isaretTs)||0);
         const gun = Math.max(0, Math.round(sure/86400000));
         return `<tr><td class="mono">${esc(s.isEmriNo||'—')}</td><td>${esc(s.mamulAdi||'—')}</td>

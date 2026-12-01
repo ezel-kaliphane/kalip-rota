@@ -252,6 +252,10 @@ function renderFasonPaketleri(){
   const l = fasonPaketleri();
   const acik = l.filter(p => p.acik), donen = l.filter(p => !p.acik);
   const istekYok = acik.filter(p => !p.istekNo).length, bilgisiz = acik.filter(p => !p.bilgili).length;
+  /* Üst arama (01.12.2026): fasondaki + son 30 günde dönen paketlerde; aramada dönenler açık gösterilir */
+  const kel = stokAramaKelimeleri(stokSekmeArama.isil);
+  const uy = p => stokAramaUyar(kel, [p.istekNo, fpTurKisa(p.tur), fpSertlik(p.sertlik), p.gonderen, ...p.uyeler.map(e => [e.talepNo, e.isEmriNo, fpMamul(e)].join(' '))].join(' '));
+  const acikG = kel.length ? acik.filter(uy) : acik, donenG = kel.length ? donen.filter(uy) : donen;
   let h = `<div class="settings-wrap" style="max-width:none">
     ${agYorum([
       acik.length ? `Fasonda <b>${acik.length}</b> ısıl işlem paketi var${istekYok ? `; <b style="color:var(--danger)">${istekYok}</b> tanesinin istek no'su girilmemiş` : ''}${bilgisiz ? `; ${bilgisiz} tanesi gönderilirken bilgisi girilmemiş (Bilgi gir)` : ''}.` : 'Fasonda bekleyen ısıl işlem paketi yok.',
@@ -259,8 +263,11 @@ function renderFasonPaketleri(){
     ])}
     ${fpExcelDugmeHtml()}
     ${fpTopluHtml()}
-    ${acik.map(fpKartHtml).join('')}
-    ${donen.length ? `<button type="button" class="ag-detay-dugme" onclick="fpDonenAcik=!fpDonenAcik; render()">${ico(fpDonenAcik ? 'chevronUp' : 'chevronDown', 14)} ${fpDonenAcik ? 'Dönenleri gizle' : 'Son 30 günde dönenler (' + donen.length + ')'}</button>
+    ${kel.length ? `<div style="font-size:12.5px;color:var(--text-muted);margin:0 0 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${ico('search', 14)} <span>"<b style="color:var(--text)">${esc(stokSekmeArama.isil.trim())}</b>" araması: <b>${acikG.length}</b> fasonda${donenG.length ? ` · ${donenG.length} dönen` : ''} paket</span><button class="btn-ghost" style="width:auto;padding:4px 10px;font-size:12px" onclick="stokAramaYaz('')">${ico('x', 12)} Aramayı temizle</button></div>
+      ${!acikG.length && !donenG.length ? `<div class="notice"><div class="notice-title">Eşleşen paket yok</div><div class="notice-sub">Fasondaki ve son 30 günde dönen paketlerde arandı.</div></div>` : ''}` : ''}
+    ${acikG.map(fpKartHtml).join('')}
+    ${kel.length ? (donenG.length ? `<div class="sec-h" style="margin-top:10px">Son 30 günde dönenler</div>${donenG.map(fpKartHtml).join('')}` : '')
+      : donen.length ? `<button type="button" class="ag-detay-dugme" onclick="fpDonenAcik=!fpDonenAcik; render()">${ico(fpDonenAcik ? 'chevronUp' : 'chevronDown', 14)} ${fpDonenAcik ? 'Dönenleri gizle' : 'Son 30 günde dönenler (' + donen.length + ')'}</button>
       ${fpDonenAcik ? donen.map(fpKartHtml).join('') : ''}` : ''}
   </div>`;
   return h + (typeof fasonIsilModal !== 'undefined' && fasonIsilModal && fasonIsilModal.mod === 'paket' ? renderFasonIsilModal() : '');

@@ -1626,7 +1626,8 @@ function renderStokScreen(){
      sekme değiştirince bu barın kaybolup sekme şeridinin yer değiştirmesinden rahatsız oldu —
      artık konum sabit, sadece kırıntı/hedef aktif sekmeye göre değişiyor. Arama kutusu her
      zaman Genel Bakış'ın aggregasyonunu süzer (stokGenelArama) ve yazınca oraya geçer, çünkü
-     diğer modüllerin kendi arama kutuları zaten kendi ekranlarında var. */
+     diğer modüllerin kendi arama kutuları zaten kendi ekranlarında var.
+     01.12.2026: artık SEKMEYE GÖRE arıyor — bkz. stokUstArama. */
   const ustHedef = stokSubView==='genel' ? stokGenelHedefModul() : stokSubView;
   /* Breadcrumb ve "Stok Takibi" basligi 22.09.2026'da UST BARA tasindi (ekranBasligiHtml);
      burada birakilsaydi ayni baslik ekranda iki kez gorunurdu. Arama ve aksiyon butonlari
@@ -1635,7 +1636,7 @@ function renderStokScreen(){
     <div style="flex:1;display:flex;justify-content:center;min-width:180px">
       <label class="stok-top-search">
         ${ico('search',14)}
-        <input placeholder="Kod, CANIAS no veya malzeme ara…" value="${esc(stokGenelArama)}" oninput="stokAramaYaz(this.value)">
+        <input id="stok-ust-ara" placeholder="${esc(stokUstArama().ph)}" value="${esc(stokUstArama().oku())}" oninput="stokAramaYaz(this.value)" onkeydown="if(event.key==='Escape') stokAramaYaz('')">
         <kbd style="font-size:10px;color:var(--text-subtle);border:1px solid var(--border);padding:1px 5px;border-radius:4px;flex:none">⌘K</kbd>
       </label>
     </div>
@@ -1751,7 +1752,36 @@ function stokListeKapat(){ stokListeModalTur = null; stokListeAramaIle = false; 
    kartindan actiysa arama kutusunu temizlemek onu kapatmamali; yalnizca aramanin actigi
    pencere, arama silinince kapaniyor. */
 let stokListeAramaIle = false;
+/* SEKMEYE GÖRE ÜST ARAMA (01.12.2026, kullanıcı: "yukarıdaki arama her sekme için ayrı olsun; Malzeme
+   Bekleyenler'de arıyorsam onun araması olmalı"). Önceden kutu hangi sekmede yazılırsa yazılsın Genel
+   Bakış'a atlayıp tüm stok listesini süzüyordu. Artık her sekmenin kendi metni var:
+   · Takım / Karbür / Hammadde — o modülün Durum tablosundaki arama metnine bağlı (tablodaki kutuyla aynı
+     metin); başka bölümdeyken (Giriş, Hareketler…) yazılınca Durum'a geçer.
+   · Malzeme Bekleyenler / Yarı Mamul / Isıl İşlem — kendi listelerini süzer (stokSekmeArama).
+   · Genel Bakış — eskisi gibi tüm kaynaklarda. */
+let stokSekmeArama = { bekleyen: '', yarimamul: '', isil: '' };
+function stokAramaKelimeleri(q){ return trNorm(String(q || '').trim()).split(/\s+/).filter(Boolean); }
+function stokAramaUyar(kel, metin){ if(!kel.length) return true; const m = trNorm(String(metin || '')); return kel.every(k => m.includes(k)); }
+function stokUstArama(){
+  const v = stokSubView;
+  const duruma = (mod, key, ata) => { const t = STOK_BOLUM_TANIM[mod]; if(t && t.oku() !== key && t.gor(key)) ata(); };
+  const t = {
+    genel:    { ph: 'Kod, CANIAS no veya malzeme ara…', oku: () => stokGenelArama },
+    takim:    { ph: 'Takımlarda ara — ad, CANİAS, marka…', oku: () => toolListSearch,
+                yaz: q => { toolListSearch = q; if(q) duruma('takim', 'liste', () => { toolAdminSubView = 'liste'; }); } },
+    karbur:   { ph: 'Karbürde ara — kod, çap, kalite…', oku: () => karburDurumAra,
+                yaz: q => { karburDurumAra = q; if(q) duruma('karbur', 'stok', () => { karburSubView = 'stok'; }); } },
+    malzeme:  { ph: 'Hammaddede ara — kalite, çap, ölçü, CANİAS…', oku: () => malzemeAramaMetni,
+                yaz: q => { malzemeAramaMetni = q; if(q) duruma('malzeme', 'durum', () => { malzemeSubView = 'durum'; }); } },
+    bekleyen: { ph: 'Bekleyenlerde ara — iş emri, mamul, hammadde, istek no…' },
+    yarimamul:{ ph: 'Yarı mamulde ara — iş emri, mamul, neden…' },
+    isil:     { ph: 'Isıl işlemde ara — iş emri, mamul, istek no, tür…' }
+  }[v] || { ph: 'Ara…' };
+  if(!t.oku){ t.oku = () => stokSekmeArama[v] || ''; t.yaz = q => { stokSekmeArama[v] = q; }; }
+  return t;
+}
 function stokAramaYaz(v){
+  if(stokSubView !== 'genel'){ stokUstArama().yaz(v); render(); return; }
   stokGenelArama = v;
   const q = (v||'').trim();
   if(q){
