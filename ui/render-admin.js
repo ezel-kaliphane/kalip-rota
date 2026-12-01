@@ -2075,6 +2075,18 @@ function iyMalzemeAramaKartHtml(x){
     ${canManageStock() ? `<button class="btn-ghost" style="width:auto;padding:6px 12px;margin-top:10px" onclick="stokSubView='bekleyen'; setView('stokYonetim')">Malzeme Bekleyenler'de aç</button>` : ''}
   </div>`;
 }
+/* 01.12.2026 (kullanıcı): iş emri listede var ama hiç operasyon kaydı yoksa "kayıt bulunamadı" değil "işe başlanmamış" */
+function iyBaslanmamisHtml(q){
+  const b = typeof isEmriBilgisiBul==='function' ? isEmriBilgisiBul(q) : null;
+  if(!b || !b.talepNo) return '';
+  const t = String(b.talepNo).trim().toUpperCase(), u = String(b.mamulKodu||'').trim().toUpperCase();
+  const kayitVar = entriesArray().some(e => String(e.talepNo||'').trim().toUpperCase()===t || (!e.talepNo && u && baseIsEmriNo(String(e.isEmriNo||'').toUpperCase())===u));
+  if(kayitVar) return '';
+  return `<div class="analiz-chart-box" style="padding:14px 16px;border-left:4px solid var(--text-muted)">
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="mono" style="font-weight:700;color:var(--accent)">${esc(b.talepNo)}</span>${b.mamulKodu?`<span class="mono" style="font-size:12px;color:var(--text-muted)">${esc(b.mamulKodu)}</span>`:''}<span class="matrix-tag" style="--sb:var(--text-muted)">İşe başlanmamış</span></div>
+    <div style="font-size:12.5px;color:var(--text-muted);margin-top:4px">${esc(b.mamulAdi||'')}${b.ieMiktar>0?`${b.mamulAdi?' · ':''}${b.ieMiktar} adet`:''}${b.mamulAdi||b.ieMiktar>0?' · ':''}henüz hiçbir operasyon kaydı yok</div>
+  </div>`;
+}
 function iyAramaHtml(){
   const q = iyAramaMetni.trim();
   const sonuclar = q ? iyAramaSonuclari(q) : [];
@@ -2083,7 +2095,7 @@ function iyAramaHtml(){
   return `<div style="margin-bottom:16px">
     <input id="iy-arama" type="search" class="filter-input mono" style="width:100%;max-width:420px" placeholder="İş Emri No / Talep No ile ara — nerede olduğunu gör" value="${esc(iyAramaMetni)}" oninput="setIyAramaMetni(this.value)">
     ${q ? `<div style="margin-top:12px">${sonuclar.length===0 && mbSonuc.length===0 && !siraSonuc
-      ? `<div class="analiz-chart-box" style="text-align:center;color:var(--text-muted);padding:16px">"${esc(q)}" ile eşleşen kayıt bulunamadı.</div>`
+      ? (iyBaslanmamisHtml(q) || `<div class="analiz-chart-box" style="text-align:center;color:var(--text-muted);padding:16px">"${esc(q)}" ile eşleşen kayıt bulunamadı.</div>`)
       : mbSonuc.map(iyMalzemeAramaKartHtml).join('') + siraSonuc + sonuclar.map(iyAramaSonucKartHtml).join('')}</div>` : ''}
   </div>`;
 }
