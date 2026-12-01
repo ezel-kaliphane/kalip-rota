@@ -98,8 +98,15 @@ function malzemeIstekAnahtar(istekNo, hid){ return (String(istekNo||'').trim().t
 function malzemeIstekKaydi(istekNo, hid){ return (malzemeIstek||{})[malzemeIstekAnahtar(istekNo, hid)] || null; }
 /* İhtiyaç = gereken + testere payı. Pay yalnız mm ile takip edilen çubukta; kesim sayısı = İ.E.
    miktarı (her parça ayrı kesilir), bilinmiyorsa 1. */
+/* 01.12.2026 (kullanıcı: "9 mm lazım, 9 mm gelecek ama yetmiyor diyor"): HARDOX sac/plaka — lazer / su jetiyle
+   kesik geliyor, testere kerfi yok. Kalemde testerePayiYok:true ya da adında HARDOX varsa pay eklenmez. */
+function testerePayiYokMu(hid){
+  const it = hid && typeof stockItems !== 'undefined' && stockItems ? stockItems[hid] : null;
+  return !!(it && (it.testerePayiYok || /HARDOX/i.test([it.kod, it.isim, it.cap].filter(Boolean).join(' '))));
+}
 function malzemeKesimPayi(x){
   if(String((x && x.birim)||'')!=='mm') return 0;
+  if(testerePayiYokMu(x && x.hammaddeId)) return 0;
   return MALZEME_KESIM_PAYI_MM * Math.max(1, Math.round(Number(x.ieMiktar)||0) || 1);
 }
 /* mm ile takip edilen çubukta gerekenMiktar = PARÇA BOYU (13.10.2026: şef hep parça boyunu

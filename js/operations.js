@@ -208,7 +208,7 @@ function baslat(){
     }
     /* Çubukta girilen 1 parçanın boyu → adet × boy + testere payı (kesimToplami, js/state.js) */
     const cokluMiktar = it => { const [sid, lid] = String(it.stockItemId||'').split('::'); const st = stockItems[sid];
-      return (lid || (st && st.tur==='boy')) ? kesimToplami(it.stockMiktar, it.adet).toplam : (st && st.mode==='oto' ? Number(it.adet)||0 : Number(it.stockMiktar)||0); };
+      return (lid || (st && st.tur==='boy')) ? kesimToplami(it.stockMiktar, it.adet, it.stockItemId).toplam : (st && st.mode==='oto' ? Number(it.adet)||0 : Number(it.stockMiktar)||0); };
     if(stockEnabled() && !stoksuzTuketimOnay(items.filter(it=>{ if(!it.stockItemId || it.bilesen==='ELMAS') return false; const r = resolveTrackingCode(it.talepNoRaw, it.bilesen); return isFirstOperationFor(r.isEmriNo, r.talepNo); }).map(it=>{
       const [sid, lid] = it.stockItemId.split('::'); return { itemId: sid, lotId: lid||null, miktar: cokluMiktar(it), etiket: it.talepNoRaw };
     }))) return;
@@ -225,7 +225,7 @@ function baslat(){
       if(stockEnabled() && wasFirst && it.stockItemId){
         const [selItemId, selLotId] = it.stockItemId.split('::');
         const stItem = stockItems[selItemId];
-        const boyMu = !!(selLotId || (stItem && stItem.tur==='boy')), k = kesimToplami(it.stockMiktar, it.adet);
+        const boyMu = !!(selLotId || (stItem && stItem.tur==='boy')), k = kesimToplami(it.stockMiktar, it.adet, selItemId);
         const miktar = cokluMiktar(it);
         if(miktar>0) consumeStock(selItemId, selLotId||null, miktar, boyMu ? { isEmriNo, talepNo, parcaBoy: k.parcaBoy, adet: k.adet, kesimPayi: k.kesimPayi } : { isEmriNo, talepNo, adet: it.adet });
       }
@@ -278,7 +278,7 @@ function baslat(){
       const isManual = stockLotIdSel || boyMu || (stItem && stItem.mode==='manuel');
       if(isManual){
         const girilen = document.getElementById('nf-stok-miktar')?.value ?? newForm.stockMiktar ?? 0;
-        if(stockLotIdSel || boyMu){ stockKesim = kesimToplami(girilen, adet); stockMiktarSel = stockKesim.toplam; }   // 1 parça boyu × adet + testere payı
+        if(stockLotIdSel || boyMu){ stockKesim = kesimToplami(girilen, adet, stockItemIdSel); stockMiktarSel = stockKesim.toplam; }   // 1 parça boyu × adet + testere payı
         else stockMiktarSel = Number(girilen) || 0;
         if(stockMiktarSel<=0){ toast((stockLotIdSel || boyMu) ? '1 parçanın boyunu girin' : 'Kullanılan hammadde miktarını girin'); return; }
         if(!stoksuzTuketimOnay([{ itemId: stockItemIdSel, lotId: stockLotIdSel, miktar: stockMiktarSel }])) return;

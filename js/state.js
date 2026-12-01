@@ -523,22 +523,23 @@ function stoksuzTuketimOnay(satirlar){
    düşüyor, tüketimden reçete öğrenilemiyordu. Artık çubukta 1 parçanın boyu soruluyor; uygulama adetle çarpıp
    testere payını (parça başı MALZEME_KESIM_PAYI_MM — Malzeme Bekleyenler'deki hesapla aynı) ekliyor. Hareketin
    miktarı TOPLAM kalır (stok, maliyet, BOM ekranı aynen okur); parcaBoy/adet/kesimPayi ayrıca yazılır. */
-function kesimToplami(parcaBoy, adet){
+function kesimToplami(parcaBoy, adet, itemId){
   const p = Number(String(parcaBoy == null ? '' : parcaBoy).replace(',', '.')) || 0;
   const n = Math.max(1, Math.round(Number(adet) || 0) || 1);
-  const pay = (typeof MALZEME_KESIM_PAYI_MM !== 'undefined' ? MALZEME_KESIM_PAYI_MM : 3) * n;
+  const yok = typeof testerePayiYokMu === 'function' && testerePayiYokMu(String(itemId || '').split('::')[0]);   // HARDOX: lazer kesim, kerf yok
+  const pay = yok ? 0 : (typeof MALZEME_KESIM_PAYI_MM !== 'undefined' ? MALZEME_KESIM_PAYI_MM : 3) * n;
   return { parcaBoy: p, adet: n, kesimPayi: pay, toplam: p > 0 ? Math.round((p * n + pay) * 100) / 100 : 0 };
 }
-function kesimOzetYazi(parcaBoy, adet, stoksuz){
-  const k = kesimToplami(parcaBoy, adet);
+function kesimOzetYazi(parcaBoy, adet, stoksuz, itemId){
+  const k = kesimToplami(parcaBoy, adet, itemId);
   if(!(k.parcaBoy > 0)) return '1 parçanın boyunu yaz — uygulama adetle çarpar, testere payını ekler';
   if(!(Math.round(Number(adet) || 0) > 0)) return k.parcaBoy + ' mm × ? adet — adet girilince toplam hesaplanır';
-  return k.parcaBoy + ' mm × ' + k.adet + ' adet + ' + k.kesimPayi + ' mm testere payı = ' + k.toplam + ' mm ' + (stoksuz ? 'iş emrine yazılacak' : 'stoktan düşülecek');
+  return k.parcaBoy + ' mm × ' + k.adet + ' adet' + (k.kesimPayi ? ' + ' + k.kesimPayi + ' mm testere payı' : ' (testere payı yok)') + ' = ' + k.toplam + ' mm ' + (stoksuz ? 'iş emrine yazılacak' : 'stoktan düşülecek');
 }
 /* Yazarken yalnız özet satırı güncellenir — formu yeniden çizmek telefonda klavyeyi kapatıyordu */
-function kesimOzetGuncelle(elId, parcaBoy, adet, stoksuz){
+function kesimOzetGuncelle(elId, parcaBoy, adet, stoksuz, itemId){
   const el = typeof document !== 'undefined' && document.getElementById(elId);
-  if(el) el.textContent = kesimOzetYazi(parcaBoy, adet, stoksuz);
+  if(el) el.textContent = kesimOzetYazi(parcaBoy, adet, stoksuz, itemId);
 }
 /* ÇIKIŞ → REÇETE (25.11.2026, kullanıcı): her kesim o ürünün (U kodu) reçetesini günceller — tekrar eden işte
    hammadde ve parça boyu kendiliğinden gelir, MRP bu reçeteyle hesaplar. Önceden reçete yalnız Malzeme

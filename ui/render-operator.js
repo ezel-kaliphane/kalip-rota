@@ -236,8 +236,8 @@ function renderOperator(){
               </div>
               ${selOpt ? (isManualInput
                 ? (selOpt.tur==='boy'
-                  ? `<input id="nf-coklu-stok-miktar-${i}" type="number" inputmode="decimal" placeholder="1 parçanın boyu (${esc(selOpt.birim||'mm')})" value="${esc(it.stockMiktar)}" oninput="newForm.cokluItems[${i}].stockMiktar=this.value; kesimOzetGuncelle('nf-coklu-kesim-${i}', this.value, newForm.cokluItems[${i}].adet, ${String(it.stockItemId||'').includes('::')?'false':'true'})">
-                     <div id="nf-coklu-kesim-${i}" style="font-size:11px;color:var(--text-muted);margin-top:4px">${esc(kesimOzetYazi(it.stockMiktar, it.adet, !String(it.stockItemId||'').includes('::')))}</div>`
+                  ? `<input id="nf-coklu-stok-miktar-${i}" type="number" inputmode="decimal" placeholder="1 parçanın boyu (${esc(selOpt.birim||'mm')})" value="${esc(it.stockMiktar)}" oninput="newForm.cokluItems[${i}].stockMiktar=this.value; kesimOzetGuncelle('nf-coklu-kesim-${i}', this.value, newForm.cokluItems[${i}].adet, ${String(it.stockItemId||'').includes('::')?'false':'true'}, newForm.cokluItems[${i}].stockItemId)">
+                     <div id="nf-coklu-kesim-${i}" style="font-size:11px;color:var(--text-muted);margin-top:4px">${esc(kesimOzetYazi(it.stockMiktar, it.adet, !String(it.stockItemId||'').includes('::'), it.stockItemId))}</div>`
                   : `<input id="nf-coklu-stok-miktar-${i}" type="number" placeholder="Kullanılan miktar" value="${esc(it.stockMiktar)}" oninput="newForm.cokluItems[${i}].stockMiktar=this.value">`)
                 : `<div style="font-size:11px;color:var(--text-muted)">Otomatik: Adet kadar (${esc(it.adet||'?')} ${esc(selOpt.birim||'')}) düşülecek</div>`) : ''}
             </div>`;
@@ -304,8 +304,8 @@ function renderOperator(){
             ${selOpt ? (isManualInput
               ? (selOpt.tur==='boy'
                 ? `<label for="nf-stok-miktar" style="font-size:11.5px;font-weight:600;color:var(--text-muted);display:block;margin-bottom:4px">1 parçanın boyu (${esc(selOpt.birim||'mm')})</label>
-                   <input id="nf-stok-miktar" type="number" inputmode="decimal" placeholder="ör. 25" value="${esc(newForm.stockMiktar)}" oninput="newForm.stockMiktar=this.value; kesimOzetGuncelle('nf-kesim-ozet', this.value, document.getElementById('nf-adet')?.value ?? newForm.adet, ${String(newForm.stockItemId||'').includes('::')?'false':'true'})">
-                   <div id="nf-kesim-ozet" style="font-size:11.5px;color:var(--text-muted);margin-top:4px">${esc(kesimOzetYazi(newForm.stockMiktar, newForm.adet, !String(newForm.stockItemId||'').includes('::')))}</div>`
+                   <input id="nf-stok-miktar" type="number" inputmode="decimal" placeholder="ör. 25" value="${esc(newForm.stockMiktar)}" oninput="newForm.stockMiktar=this.value; kesimOzetGuncelle('nf-kesim-ozet', this.value, document.getElementById('nf-adet')?.value ?? newForm.adet, ${String(newForm.stockItemId||'').includes('::')?'false':'true'}, newForm.stockItemId)">
+                   <div id="nf-kesim-ozet" style="font-size:11.5px;color:var(--text-muted);margin-top:4px">${esc(kesimOzetYazi(newForm.stockMiktar, newForm.adet, !String(newForm.stockItemId||'').includes('::'), newForm.stockItemId))}</div>`
                 : `<input id="nf-stok-miktar" type="number" placeholder="Kullanılan miktar (${esc(selOpt.birim||'')})" value="${esc(newForm.stockMiktar)}" oninput="newForm.stockMiktar=this.value">`)
               : `<div style="font-size:11.5px;color:var(--text-muted)">Otomatik: Adet kadar (${esc(newForm.adet||'?')} ${esc(selOpt.birim||'')}) düşülecek</div>`) : ''}
           </div>`;

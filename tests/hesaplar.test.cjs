@@ -1010,3 +1010,13 @@ test('Makine Bazlı: aynı iş emrinin yeniden başlatılan kayıtları toplanma
   assert.equal(A.ctx.mbaGrupAdet([k(7, 1, { partiRootId: 'x' }), k(5, 2, { partiRootId: 'x', parentEntryId: 'x' })]), 12, 'kısmi aktar: 7 + 5');
   assert.equal(A.ctx.mbaGrupAdet([k(1, 1, { _kismi: true }), k(1, 2, { _kismi: true })]), 2, 'tadilat kısmi aktar');
 });
+
+test('HARDOX (lazer kesim sac): testere payı eklenmez — ihtiyaç ve kesim toplamı (01.12.2026)', () => {
+  A.ata('stockItems', { h: { kod: 'HARDOX 500', cap: 'Ø177', isim: 'HARDOX 500 Ø177', tur: 'boy', birim: 'mm' }, c: { kod: '2344', cap: 'Ø41', tur: 'boy', birim: 'mm' } });
+  const kayit = id => ({ hammaddeId: id, birim: 'mm', gerekenMiktar: 3, ieMiktar: 3 });
+  assert.equal(A.ctx.malzemeIhtiyac(kayit('h')), 9, 'HARDOX: 3 × 3, pay yok');
+  assert.equal(A.ctx.malzemeIhtiyac(kayit('c')), 18, 'çubuk: 3 × 3 + 9 testere payı');
+  assert.equal(A.ctx.kesimToplami(3, 3, 'h::L1').toplam, 9);
+  assert.equal(A.ctx.kesimToplami(3, 3, 'c').toplam, 18);
+  assert.match(A.ctx.kesimOzetYazi(3, 3, true, 'h'), /testere payı yok/);
+});

@@ -79,7 +79,7 @@ function hmGirKaydet(){
   const [itemId, lotId] = String(g.secim).split('::');
   const it = stockItems[itemId]; if(!it){ toast('Kalem bulunamadı'); return; }
   const manuel = !!lotId || it.mode === 'manuel' || it.tur === 'boy';
-  const boy = !!lotId || it.tur === 'boy', k = boy ? kesimToplami(g.miktar, g.adet) : null;   // çubukta 1 parça boyu × adet + testere payı
+  const boy = !!lotId || it.tur === 'boy', k = boy ? kesimToplami(g.miktar, g.adet, itemId) : null;   // çubukta 1 parça boyu × adet + testere payı
   const miktar = boy ? k.toplam : manuel ? Number(String(g.miktar || '').replace(',', '.')) : (Number(String(g.miktar || '').replace(',', '.')) || g.adet);
   if(!(miktar > 0)){ toast(boy ? '1 parçanın boyunu girin' : 'Kullanılan miktarı girin'); return; }
   if(!stoksuzTuketimOnay([{ itemId, lotId: lotId || null, miktar, etiket: g.talep || g.isEmriNo }])) return;
@@ -113,8 +113,8 @@ function renderHmGirModal(){
         </select>${sec && typeof favYildizHtml === 'function' ? favYildizHtml('hammadde', sec.itemId, true) : ''}</div>
         ${sec ? (lot || sec.tur === 'boy'
           ? `<div class="field" style="margin:0"><label>1 parçanın boyu (${esc(sec.birim || 'mm')})</label>
-          <input inputmode="decimal" value="${esc(g.miktar)}" placeholder="ör. 25" oninput="this.value=this.value.replace(/[^0-9.,]/g,''); hmGir.miktar=this.value; kesimOzetGuncelle('hm-kesim-ozet', this.value, hmGir.adet, ${lot ? 'false' : 'true'})"></div>
-          <div id="hm-kesim-ozet" style="font-size:12px;color:var(--text-muted);margin-top:4px">${esc(kesimOzetYazi(g.miktar, g.adet, !lot))}</div>`
+          <input inputmode="decimal" value="${esc(g.miktar)}" placeholder="ör. 25" oninput="this.value=this.value.replace(/[^0-9.,]/g,''); hmGir.miktar=this.value; kesimOzetGuncelle('hm-kesim-ozet', this.value, hmGir.adet, ${lot ? 'false' : 'true'}, hmGir.secim)"></div>
+          <div id="hm-kesim-ozet" style="font-size:12px;color:var(--text-muted);margin-top:4px">${esc(kesimOzetYazi(g.miktar, g.adet, !lot, g.secim))}</div>`
           : `<div class="field" style="margin:0"><label>Kullanılan miktar (${esc(sec.birim || '')})</label>
           <input inputmode="decimal" value="${esc(g.miktar)}" placeholder="${manuel ? '' : 'boşsa adet kadar: ' + (g.adet || '?')}" oninput="hmGir.miktar=this.value.replace(/[^0-9.,]/g,'')"></div>`) : ''}
         <div style="font-size:11.5px;color:var(--text-muted);margin-top:8px">Seçilen miktar stoktan düşülür, hareket bu iş emrine yazılır; maliyet de bundan hesaplanır.</div>

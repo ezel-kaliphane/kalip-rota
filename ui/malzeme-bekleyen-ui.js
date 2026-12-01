@@ -90,7 +90,7 @@ function mbKodAra(){
       if(!mbForm.hammaddeId) mbForm.hammaddeId = r.hammaddeId||'';
       const adet = Number(mbForm.ieMiktar)||0;
       if(!mbForm.gerekenMiktar && r.birimBasina>0 && (adet>0 || r.birim==='mm')){
-        mbForm.gerekenMiktar = String(Math.round(r.birimBasina*(r.birim==='mm' ? 1 : adet)*100)/100);   // çubukta parça boyu
+        mbForm.gerekenMiktar = String(r.birim==='mm' ? Math.round(r.birimBasina*100)/100 : r.birim==='adet' ? Math.ceil(r.birimBasina*adet - 1e-9) : Math.round(r.birimBasina*adet*100)/100);   // çubukta parça boyu; adette yukarı yuvarla
       }
     }
   } else {
@@ -293,7 +293,7 @@ function mbFormYaz(alan, deger){
   if(alan==='ieMiktar' && mbForm.mamulKodu){
     const r = receteOku(mbForm.mamulKodu);
     const adet = Number(deger)||0;
-    if(r && r.birimBasina>0 && adet>0 && r.birim!=='mm') mbForm.gerekenMiktar = String(Math.round(r.birimBasina*adet*100)/100);   // çubukta parça boyu adetten bağımsız
+    if(r && r.birimBasina>0 && adet>0 && r.birim!=='mm') mbForm.gerekenMiktar = String(r.birim==='adet' ? Math.ceil(r.birimBasina*adet - 1e-9) : Math.round(r.birimBasina*adet*100)/100);   // çubukta parça boyu adetten bağımsız
   }
   render();
 }
@@ -552,7 +552,7 @@ function renderMbYeniModal(){
       </div>
       ${malzemeIeFarkYazi(mbForm.ieListe, mbForm.ieMiktar) ? `<div style="font-size:12px;color:var(--warn-text, var(--warn));font-weight:600;margin:-6px 0 12px">${ico('alert',12)} ${esc(malzemeIeFarkYazi(mbForm.ieListe, mbForm.ieMiktar))}</div>` : ''}
       ${mbBoySecili() && !(Number(mbForm.gerekenMiktar)>0) ? `<div style="font-size:12px;color:var(--text-muted);margin:-6px 0 12px">Parça boyu: <b style="color:var(--text)">1 parça</b> için kesilecek boy. Toplamı uygulama İ.E. miktarıyla çarpar.</div>` : ''}
-      ${mbBoySecili() && Number(mbForm.gerekenMiktar)>0 ? (() => { const t = { gerekenMiktar:Number(mbForm.gerekenMiktar), ieMiktar:Number(mbForm.ieMiktar)||0, birim:'mm' };
+      ${mbBoySecili() && Number(mbForm.gerekenMiktar)>0 ? (() => { const t = { gerekenMiktar:Number(mbForm.gerekenMiktar), ieMiktar:Number(mbForm.ieMiktar)||0, birim:'mm', hammaddeId: mbForm.hammaddeId };
         return `<div style="font-size:12px;color:var(--text-muted);margin:-6px 0 12px">Toplam ihtiyaç: <b style="color:var(--text)">${esc(malzemeGerekenYazi(t))}</b> + ${malzemeKesimPayi(t)} mm testere payı = <b style="color:var(--text)">${Math.round(malzemeIhtiyac(t))} mm</b></div>`; })() : ''}
 
       <div class="field">
@@ -583,7 +583,7 @@ function renderMbDuzenModal(){
   if(!mbDuzen) return '';
   const k = malzemeBekleyen[mbDuzen.id]; if(!k){ mbDuzen = null; return ''; }
   const boy = malzemeBoyMu(k), birim = k.birim || '';
-  const yeni = { birim, gerekenMiktar: Number(String(mbDuzen.gereken).replace(',', '.')) || 0, ieMiktar: Number(mbDuzen.ie) || 0 };
+  const yeni = { birim, hammaddeId: k.hammaddeId, gerekenMiktar: Number(String(mbDuzen.gereken).replace(',', '.')) || 0, ieMiktar: Number(mbDuzen.ie) || 0 };
   const mamul = String(k.mamulKodu || '').trim().toUpperCase(), r = mamul ? (hammaddeRecete[mamul] || {}) : {};
   const receteNot = !mamul ? '' : r.standart ? 'Bu ürünün standardı BOM + Rota\'da tanımlı; reçeteye dokunulmaz.'
     : r.hammaddeId === k.hammaddeId ? `Ürün reçetesi de düzelir: ${esc(mamul)} için bir sonraki işte bu değer önerilir.` : '';
@@ -625,7 +625,7 @@ function mbDuzenOnizleMetni(k, yeni){
 function mbDuzenOnizle(){
   const el = document.getElementById('mb-duz-onizle'), k = mbDuzen && malzemeBekleyen[mbDuzen.id];
   if(!el || !k) return;
-  el.innerHTML = mbDuzenOnizleMetni(k, { birim: k.birim || '', gerekenMiktar: Number(String(mbDuzen.gereken).replace(',', '.')) || 0, ieMiktar: Number(mbDuzen.ie) || 0 });
+  el.innerHTML = mbDuzenOnizleMetni(k, { birim: k.birim || '', hammaddeId: k.hammaddeId, gerekenMiktar: Number(String(mbDuzen.gereken).replace(',', '.')) || 0, ieMiktar: Number(mbDuzen.ie) || 0 });
 }
 function renderMbIstekModal(){
   if(!mbIstekDuzenId) return '';
@@ -692,7 +692,7 @@ function mbSiparislerHtml(g){
 /* Yeni kayıt penceresinde: bu ihtiyaç açık siparişten karşılanır mı? (kendiliğinden bağlanır) */
 function mbSiparisOnizlemeHtml(secili){
   const g = Number(mbForm.gerekenMiktar)||0; if(!(g>0)) return '';
-  const tahmini = { gerekenMiktar: g, ieMiktar: Number(mbForm.ieMiktar)||0, birim: secili.birim||'' };
+  const tahmini = { gerekenMiktar: g, ieMiktar: Number(mbForm.ieMiktar)||0, birim: secili.birim||'', hammaddeId: mbForm.hammaddeId };
   const ihtiyac = malzemeIhtiyac(tahmini), pay = malzemeKesimPayi(tahmini);
   const acik = malzemeAcikIstekler(mbForm.hammaddeId); if(!acik.length) return '';
   const uygun = malzemeUygunIstek(mbForm.hammaddeId, ihtiyac), b = esc(secili.birim||'');
