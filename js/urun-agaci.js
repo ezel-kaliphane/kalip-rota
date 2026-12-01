@@ -79,6 +79,11 @@ function urunHammaddeOnSecim(hedef, isEmriNo, anahtar){
 /* Seçilen çubuk reçetedeki kalemse 1 parçanın boyu reçeteden dolar (25.11.2026) — bir kez; operatör silerse yeniden doldurulmaz */
 function urunParcaBoyuDoldur(hedef, isEmriNo){
   const sec = String(hedef.stockItemId || ''); if(!sec) return;
+  const kl = typeof lotBul === 'function' ? lotBul(sec) : null;   // kesik parça: parça boyu belli (01.12.2026)
+  if(kl && kl.kesik && Number(kl.kesik.parcaBoy) > 0){
+    if(hedef.parcaBoyOto !== 'kesik|' + sec){ hedef.parcaBoyOto = 'kesik|' + sec; hedef.stockMiktar = String(kl.kesik.parcaBoy); }
+    return;
+  }
   const r = urunStandartHammadde(isEmriNo);
   if(!r || !(Number(r.birimBasina) > 0) || r.hammaddeId !== sec.split('::')[0]) return;
   const it = (typeof stockItems !== 'undefined' && stockItems) ? stockItems[r.hammaddeId] : null;

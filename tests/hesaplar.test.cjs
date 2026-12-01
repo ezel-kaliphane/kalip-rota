@@ -1020,3 +1020,26 @@ test('HARDOX (lazer kesim sac): testere payı eklenmez — ihtiyaç ve kesim top
   assert.equal(A.ctx.kesimToplami(3, 3, 'c').toplam, 18);
   assert.match(A.ctx.kesimOzetYazi(3, 3, true, 'h'), /testere payı yok/);
 });
+
+test('kesik parça girişi: 10 adet × 28 mm → 280 mm lot + giriş hareketi; kesimde testere payı yok, adet düşer (01.12.2026)', () => {
+  const it = { kod: '8620', cap: 'Ø130', tur: 'boy', birim: 'mm' };
+  const kim = { username: 'SEF', displayName: 'Şef' };
+  assert.match(A.ctx.stokGirisCubukYazimi(it, 'i8620', true, '', '28', '', kim, 5, 'L1', 'H1').hata, /adet/);
+  const r = A.ctx.stokGirisCubukYazimi(it, 'i8620', true, '', '28', '10', kim, 5, 'L1', 'H1');
+  assert.equal(r.u['stockItems/i8620/lots/L1'].boy, 280);
+  assert.equal(r.u['stockItems/i8620/lots/L1'].kesik.adet, 10);
+  assert.equal(r.u['stockHareketleri/H1'].tip, 'giris'); assert.equal(r.u['stockHareketleri/H1'].miktar, 280);
+  const c = A.ctx.stokGirisCubukYazimi(it, 'i8620', false, '1000', '', '', kim, 5, 'L2', 'H2');
+  assert.equal(c.u['stockItems/i8620/lots/L2'].boy, 1000); assert.equal(c.u['stockHareketleri/H2'].tip, 'giris', 'çubuk girişi de harekete yazılır');
+  // stokta kesik lot → kesim
+  A.ata('stockItems', { i8620: { ...it, lots: { L1: r.u['stockItems/i8620/lots/L1'] } } });
+  assert.equal(A.ctx.lotYazi(A.ctx.lotBul('i8620::L1'), 'mm'), '10 adet × 28 mm (kesik)');
+  const k = A.ctx.kesimToplami(28, 3, 'i8620::L1');
+  assert.equal(k.kesimPayi, 0); assert.equal(k.toplam, 84);
+  let yazilan = null; const eskiDB = A.calistir('DB');
+  A.ata('DB', { ref: () => ({ update: o => { yazilan = o; return Promise.resolve(); } }) });
+  A.ata('session', { username: 'OP1', displayName: 'Op' });
+  try{ A.ctx.consumeStock('i8620', 'L1', 84, { isEmriNo: 'DENEME', talepNo: 'T', parcaBoy: 28, adet: 3, kesimPayi: 0 }); } finally { A.ata('DB', eskiDB); }
+  assert.equal(yazilan['stockItems/i8620/lots/L1/kesik/adet'], 7);
+  assert.equal(yazilan['stockItems/i8620/lots/L1/boy'] != null, true);
+});

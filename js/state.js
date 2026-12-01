@@ -347,6 +347,19 @@ function openUzunDevamEdenModal(){ uzunDevamEdenModalOpen = true; render(); }
 function closeUzunDevamEdenModal(){ uzunDevamEdenModalOpen = false; render(); }
 function stockItemsArray(){ return Object.entries(stockItems).map(([id,v])=>({id, ...v})).sort((a,b)=>(a.kod||'').localeCompare(b.kod||'')); }
 function lotsArray(item){ return Object.entries(item.lots||{}).map(([id,v])=>({id, ...v})).sort((a,b)=>(b.boy||0)-(a.boy||0)); }
+/* KESİK PARÇA (01.12.2026, kullanıcı: "8620 Ø130 28 mm 10 adet kesik geliyor, stoğa girerken adet giremiyorum; 1000 mm
+   geldi ama kaç adet geldi?"): bir çubuk kaydı (lot) kesik parça da olabilir — lot.kesik = { parcaBoy, adet }, lot.boy =
+   parcaBoy × adet (Malzeme Bekleyenler / stok mm hesabı aynen çalışsın). Kesimde testere payı yok, adet düşer. */
+function lotKesikMi(l){ return !!(l && l.kesik && Number(l.kesik.parcaBoy) > 0); }
+function lotYazi(l, birim){
+  const b = birim || 'mm';
+  return lotKesikMi(l) ? `${Math.max(0, Math.round(Number(l.kesik.adet) || 0))} adet × ${l.kesik.parcaBoy} ${b} (kesik)` : `${l.boy} ${b}`;
+}
+function lotBul(deger){
+  const [iid, lid] = String(deger || '').split('::');
+  const it = lid && typeof stockItems !== 'undefined' && stockItems ? stockItems[iid] : null;
+  return it && it.lots ? it.lots[lid] || null : null;
+}
 // Bir isEmriNo için daha önce hiç kayıt açılmamışsa "ilk operasyon"dur — hammadde tüketimi
 // sadece bu noktada sorulur, rotanın sonraki adımlarında tekrar sorulmaz.
 /* talepNo verilirse (07.10.2026): yalnız AYNI iş emrinin kayıtlarına bakılır — önceden U koduna
@@ -461,8 +474,8 @@ function stockConsumableOptions(){
       }
       lotsArray(it).forEach(lot=>{
         opts.push({
-          value: it.id+'::'+lot.id, itemId: it.id, lotId: lot.id, tur:'boy',
-          label: `${it.kod}${it.cap?' '+it.cap:''} · ${lot.boy}${it.birim||'mm'} kaldı${it.caniasBekliyor && !stokCanias(it) ? ' · KOD YOK' : ''}`,
+          value: it.id+'::'+lot.id, itemId: it.id, lotId: lot.id, tur:'boy', kesik: lotKesikMi(lot) ? lot.kesik : null,
+          label: `${it.kod}${it.cap?' '+it.cap:''} · ${lotKesikMi(lot) ? lotYazi(lot, it.birim) : lot.boy+(it.birim||'mm')} kaldı${it.caniasBekliyor && !stokCanias(it) ? ' · KOD YOK' : ''}`,
           remaining: lot.boy, birim: it.birim||'mm'
         });
       });
@@ -526,7 +539,7 @@ function stoksuzTuketimOnay(satirlar){
 function kesimToplami(parcaBoy, adet, itemId){
   const p = Number(String(parcaBoy == null ? '' : parcaBoy).replace(',', '.')) || 0;
   const n = Math.max(1, Math.round(Number(adet) || 0) || 1);
-  const yok = typeof testerePayiYokMu === 'function' && testerePayiYokMu(String(itemId || '').split('::')[0]);   // HARDOX: lazer kesim, kerf yok
+  const yok = (typeof testerePayiYokMu === 'function' && testerePayiYokMu(String(itemId || '').split('::')[0])) || lotKesikMi(lotBul(itemId));   // HARDOX / kesik parça: kerf yok
   const pay = yok ? 0 : (typeof MALZEME_KESIM_PAYI_MM !== 'undefined' ? MALZEME_KESIM_PAYI_MM : 3) * n;
   return { parcaBoy: p, adet: n, kesimPayi: pay, toplam: p > 0 ? Math.round((p * n + pay) * 100) / 100 : 0 };
 }
@@ -595,8 +608,12 @@ function consumeStock(itemId, lotId, miktar, meta){
     const lot = (item.lots||{})[lotId]; if(!lot) return;
     const inc = stokAzalt(-Number(miktar));
     yazma[`stockItems/${itemId}/lots/${lotId}/boy`] = inc != null ? inc : (Number(lot.boy)||0) - Number(miktar);
+    if(lotKesikMi(lot)){   // kesik parça: kaç adet alındıysa o kadar düşer
+      const al = Math.round(Number(meta.adet) || 0) || Math.round(Number(miktar) / Number(lot.kesik.parcaBoy)) || 1;
+      yazma[`stockItems/${itemId}/lots/${lotId}/kesik/adet`] = Math.max(0, Math.round(Number(lot.kesik.adet) || 0) - al);
+    }
     hareket = {
-      itemId, lotId, itemKod: item.kod||'', itemIsim: `${item.cap||''} (${lot.boy}${item.birim||'mm'} çubuk)`, miktar: -Number(miktar), birim: item.birim||'mm',
+      itemId, lotId, itemKod: item.kod||'', itemIsim: `${item.cap||''} (${lotKesikMi(lot) ? lotYazi(lot, item.birim) : lot.boy+(item.birim||'mm')+' çubuk'})`, miktar: -Number(miktar), birim: item.birim||'mm',
       isEmriNo: meta.isEmriNo||'', talepNo: meta.talepNo||'', operatorUsername: session.username, operatorName: session.displayName, ts: now
     };
   } else {
@@ -664,6 +681,12 @@ let stokGirisMiktar = 1;
 let stokGirisNot = '';
 let stokGirisSiparisAcik = false;
 let stokGirisCubukBoyu = '';
+let stokGirisKesik = false, stokGirisParcaBoy = '', stokGirisParcaAdet = '';   // kesik parça girişi (01.12.2026)
+function stokGirisKesikSec(v){ stokGirisKesik = !!v; render(); }
+function stokGirisKesikOzet(){
+  const p = Number(String(stokGirisParcaBoy||'').replace(',', '.')) || 0, n = Math.round(Number(stokGirisParcaAdet) || 0);
+  return p > 0 && n > 0 ? `${n} adet × ${p} mm = ${Math.round(p * n * 100) / 100} mm stoğa girer (siparişin teslimi bu mm ile sayılır). Kesimde testere payı eklenmez.` : 'Kesik gelen parça: bir parçanın boyu ve kaç adet geldiği.';
+}
 let stokGirisIstekKapat = {}; // { istekNo: true } — bu giriş hangi açık malzeme siparişinin teslimi (06.10.2026)
 /* Girişten sonra işaretli siparişleri "geldi" yap. */
 function stokGirisIstekleriKapat(itemId, girilenMiktar){
@@ -702,6 +725,7 @@ function stockGirisSecKalem(itemId){
   stokGirisNot = '';
   stokGirisSiparisAcik = !!it.siparisAcik;
   stokGirisCubukBoyu = '';
+  stokGirisKesik = false; stokGirisParcaBoy = ''; stokGirisParcaAdet = '';
   stokGirisIstekKapat = {};
   render();
 }
@@ -715,25 +739,52 @@ function stokGirisScanQr(){
 function stokGirisGeriDon(){
   stokGirisFoundId = null; stokGirisArama = '';
   stokGirisMiktar = 1; stokGirisNot = ''; stokGirisSiparisAcik = false; stokGirisCubukBoyu = '';
+  stokGirisKesik = false; stokGirisParcaBoy = ''; stokGirisParcaAdet = '';
   render();
 }
 function stokGirisMiktarDegistir(delta){
   stokGirisMiktar = Math.max(1, (Number(stokGirisMiktar)||1) + delta);
   render();
 }
+/* Saf: çubuk ya da kesik parça girişinin yazılacakları (test edilebilir). Girişler artık stok hareketine de
+   yazılıyor (tip:'giris') — önceden çubuk eklemek hareket bırakmıyordu, MRP "giriş yok" görüyordu. */
+function stokGirisCubukYazimi(item, itemId, kesik, boyRaw, parcaRaw, adetRaw, kim, ts, lotId, hid){
+  const sayi = v => Number(String(v == null ? '' : v).replace(',', '.')) || 0;
+  const b = item.birim || 'mm';
+  let lot, aciklama;
+  if(kesik){
+    const p = sayi(parcaRaw), n = Math.round(sayi(adetRaw));
+    if(!(p > 0)) return { hata: 'Parça boyunu girin (mm)' };
+    if(!(n > 0)) return { hata: 'Kaç adet geldiğini girin' };
+    lot = { boy: Math.round(p * n * 100) / 100, kesik: { parcaBoy: p, adet: n }, eklenmeTs: ts, kaynak: 'giris' };
+    aciklama = `${n} adet × ${p} ${b} kesik parça`;
+  } else {
+    const boy = sayi(boyRaw);
+    if(!(boy > 0)) return { hata: 'Boy (mm) girin' };
+    lot = { boy, eklenmeTs: ts, kaynak: 'giris' };
+    aciklama = `${boy} ${b} çubuk`;
+  }
+  const u = {};
+  u[`stockItems/${itemId}/lots/${lotId}`] = lot;
+  u[`stockItems/${itemId}/sonHareketTs`] = ts;
+  u[`stockItems/${itemId}/sonHareketAciklama`] = kesik ? 'Kesik parça girişi' : 'Yeni çubuk eklendi';
+  u[`stockHareketleri/${hid}`] = { itemId, lotId, itemKod: item.kod || '', itemIsim: `${item.cap || ''} (${aciklama})`, miktar: lot.boy, birim: b,
+    tip: 'giris', aciklama, ...(kesik ? { kesik: lot.kesik } : {}), operatorUsername: kim.username, operatorName: kim.displayName || kim.username, ts };
+  return { u, lot, aciklama };
+}
 function stokGirisCubukEkle(){
   if(!canManageStock()) return;
   const itemId = stokGirisFoundId; if(!itemId) return;
-  const boy = Number(stokGirisCubukBoyu)||0;
-  if(boy<=0){ toast('Boy (mm) girin'); return; }
-  const lotId = uid();
-  DB.ref(`stockItems/${itemId}/lots/${lotId}`).set({ boy }).then(()=>{
-    DB.ref(`stockItems/${itemId}/sonHareketTs`).set(Date.now()); // Genel Bakış "Son Hareket" sütunu için denormalize alan
-    DB.ref(`stockItems/${itemId}/sonHareketAciklama`).set('Yeni çubuk eklendi');
-    toast('Yeni çubuk eklendi');
-    stokGirisIstekleriKapat(itemId, boy);
+  const item = stockItems[itemId]; if(!item) return;
+  const r = stokGirisCubukYazimi(item, itemId, stokGirisKesik, stokGirisCubukBoyu, stokGirisParcaBoy, stokGirisParcaAdet, session, Date.now(), uid(), uid());
+  if(r.hata){ toast(r.hata); return; }
+  DB.ref().update(r.u).then(()=>{
+    const hk = Object.keys(r.u).find(k => k.startsWith('stockHareketleri/'));
+    if(hk) stockHareketleri[hk.split('/')[1]] = r.u[hk];
+    toast((stokGirisKesik ? 'Kesik parça eklendi: ' : 'Yeni çubuk eklendi: ') + r.aciklama);
+    stokGirisIstekleriKapat(itemId, r.lot.boy);
     stokGirisGeriDon();
-  });
+  }).catch(err=>toast('Kaydedilemedi: '+((err&&err.message)||'hata')));
 }
 function stockGirisKaydet(){
   if(!canManageStock()) return;

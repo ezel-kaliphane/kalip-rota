@@ -257,12 +257,12 @@ function renderHammaddeTablo(){
     const bilgi = `<div class="st-bolum">BİLGİ</div><div class="st-bilgi"><span>Açıklama</span><b>${esc(stokAciklama(sec))}</b>${!boy ? `<span>Düşüm</span><b>${sec.mode === 'manuel' ? 'Manuel (operatör girer)' : 'Otomatik (adet kadar)'}</b>` : ''}</div>`;
     if(!yon){
       panel = `<aside class="st-panel" aria-label="Seçili hammadde">${bas}<div class="st-panel-ic">${stokKutu}${bilgi}
-        ${boy && lots.length ? `<div class="st-bolum">ÇUBUKLAR</div>${lots.map(l => `<div class="st-dolap-satir"><span>Çubuk</span><b class="mono">${l.boy} ${esc(sec.birim || 'mm')}</b></div>`).join('')}` : ''}
+        ${boy && lots.length ? `<div class="st-bolum">ÇUBUKLAR</div>${lots.map(l => `<div class="st-dolap-satir"><span>${lotKesikMi(l) ? 'Kesik' : 'Çubuk'}</span><b class="mono">${esc(lotYazi(l, sec.birim))}</b></div>`).join('')}` : ''}
         <div class="st-not">Bu ekranda hiçbir alan değiştirilemez. Stok ve kalem bilgisi SuperAdmin'in Yönetim görünümünde düzenlenir.</div></div></aside>`;
     } else {
       const alan = (et, html) => `<label class="st-alan"><span>${et}</span>${html}</label>`;
       panel = `<aside class="st-panel yon" aria-label="Hammaddeyi düzenle">${bas}<div class="st-panel-ic">${stokKutu}
-        ${boy ? `<div class="st-bolum">ÇUBUKLAR</div>${lots.length ? lots.map(l => `<div class="st-sayim"><span>Çubuk</span><input class="mono" inputmode="decimal" aria-label="Çubuk boyu" value="${l.boy}" onchange="updateStockLot('${escJs(sec.id)}','${escJs(l.id)}',this.value)"><button class="del-btn" title="Bu çubuğu sil" onclick="deleteStockLot('${escJs(sec.id)}','${escJs(l.id)}')">${ico('trash', 14)}</button></div>`).join('') : '<div class="st-soluk">Kayıtlı çubuk yok — yeni çubuk "Kod ile Giriş"ten eklenir.</div>'}`
+        ${boy ? `<div class="st-bolum">ÇUBUKLAR</div>${lots.length ? lots.map(l => `<div class="st-sayim"><span>${lotKesikMi(l) ? esc(lotYazi(l, sec.birim)) : 'Çubuk'}</span><input class="mono" inputmode="decimal" aria-label="Çubuk boyu" value="${l.boy}" onchange="updateStockLot('${escJs(sec.id)}','${escJs(l.id)}',this.value)"><button class="del-btn" title="Bu çubuğu sil" onclick="deleteStockLot('${escJs(sec.id)}','${escJs(l.id)}')">${ico('trash', 14)}</button></div>`).join('') : '<div class="st-soluk">Kayıtlı çubuk yok — yeni çubuk "Kod ile Giriş"ten eklenir.</div>'}`
           : `<div class="st-bolum">STOK SAYIMI</div><div class="st-sayim"><span>Sayılan (${esc(sec.birim || 'adet')})</span><b class="mono">${m}</b><input class="mono" inputmode="numeric" aria-label="Sayılan adet" placeholder="sayılan" value="" onkeydown="if(event.key==='Enter') this.blur()" onchange="if(this.value.trim()!==''){ updateStockItemField('${escJs(sec.id)}','miktar',this.value); toast('Stok '+this.value+' olarak kaydedildi'); }"></div>`}
         <div class="st-bolum">KALEM BİLGİSİ</div>
         <div class="st-iki">

@@ -868,15 +868,27 @@ function renderMalzemeStokScreen(){
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:14px">
               <div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px;flex:1">
                 <div style="font-weight:600">${esc(it.kod||'')} <span style="font-weight:400;color:var(--text-muted)">${esc(it.cap||'')} · Boy Takip</span></div>
-                <div style="font-size:12.5px;margin-top:6px">${lotsArray(it).length===0 ? 'Çubuk yok.' : 'Mevcut çubuklar: ' + lotsArray(it).map(l=>l.boy+' '+(it.birim||'mm')).join(', ')}</div>
+                <div style="font-size:12.5px;margin-top:6px">${lotsArray(it).length===0 ? 'Çubuk yok.' : 'Mevcut: ' + lotsArray(it).map(l=>lotYazi(l, it.birim)).join(', ')}</div>
               </div>
               <button class="btn-ghost" title="Başka kalem seç" onclick="stokGirisGeriDon()">${ico('x',16)}</button>
             </div>
+            <div style="display:flex;gap:6px;margin-bottom:12px">
+              <button class="chip ${!stokGirisKesik?'active':''}" style="flex:1;padding:10px" onclick="stokGirisKesikSec(false)">Çubuk</button>
+              <button class="chip ${stokGirisKesik?'active':''}" style="flex:1;padding:10px" onclick="stokGirisKesikSec(true)">Kesik parça (adetli)</button>
+            </div>
+            ${stokGirisKesik ? `
+            <div style="display:flex;gap:10px">
+              <div class="field" style="flex:1"><label>Parça boyu (${esc(it.birim||'mm')})</label>
+                <input type="number" inputmode="decimal" value="${esc(stokGirisParcaBoy)}" placeholder="ör. 28" oninput="stokGirisParcaBoy=this.value; const o=document.getElementById('sg-kesik-ozet'); if(o) o.textContent=stokGirisKesikOzet()"></div>
+              <div class="field" style="flex:1"><label>Kaç adet geldi</label>
+                <input type="number" inputmode="numeric" value="${esc(stokGirisParcaAdet)}" placeholder="ör. 10" oninput="stokGirisParcaAdet=this.value; const o=document.getElementById('sg-kesik-ozet'); if(o) o.textContent=stokGirisKesikOzet()"></div>
+            </div>
+            <div id="sg-kesik-ozet" style="font-size:12px;color:var(--text-muted);margin:-6px 0 12px">${esc(stokGirisKesikOzet())}</div>` : `
             <div class="field"><label>Yeni çubuk boyu (${esc(it.birim||'mm')})</label>
               <input type="number" value="${esc(stokGirisCubukBoyu)}" placeholder="ör. 2000" oninput="stokGirisCubukBoyu=this.value">
-            </div>
+            </div>`}
             ${stokGirisIstekKutulariHtml(stokGirisFoundId)}
-            <button class="btn-primary" style="width:100%;padding:12px;margin-top:6px" onclick="stokGirisCubukEkle()">✓ Çubuğu Ekle</button>
+            <button class="btn-primary" style="width:100%;padding:12px;margin-top:6px" onclick="stokGirisCubukEkle()">✓ ${stokGirisKesik ? 'Kesik Parçayı Ekle' : 'Çubuğu Ekle'}</button>
           ` : `
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:14px">
               <div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px;flex:1">
