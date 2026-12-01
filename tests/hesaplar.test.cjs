@@ -1067,3 +1067,25 @@ test('Stok üst araması sekmeye göre: Bekleyenler kendi metnini tutar, Takım 
     A.ata('stokListeModalTur', null); A.ata('stokListeAramaIle', false); A.ata('stokSubView', 'genel');
   }
 });
+
+test('Geldi tek yerde: Bekleyenler "Stoğa gir" Kod ile Giriş\'i kalem seçili + sipariş işaretli açar; tek açık siparişte kutu kendiliğinden işaretli (01.12.2026)', () => {
+  const eskiRender = A.calistir('render'), eskiAcik = A.calistir('malzemeAcikIstekler');
+  A.ata('render', function(){}); A.ata('session', { username: 'SA', isSuperAdmin: true });
+  A.ata('stockItems', { h1: { kod: '8620', cap: 'Ø130', tur: 'boy', birim: 'mm' } });
+  try{
+    A.ata('malzemeAcikIstekler', () => [{ istekNo: '26120105' }]);
+    A.ctx.stockGirisSecKalem('h1');
+    assert.equal(A.calistir("stokGirisIstekKapat['26120105']"), true, 'tek sipariş → işaretli');
+    A.ata('malzemeAcikIstekler', () => [{ istekNo: 'A' }, { istekNo: 'B' }]);
+    A.ctx.stockGirisSecKalem('h1');
+    assert.equal(Object.keys(A.calistir('stokGirisIstekKapat')).length, 0, 'iki sipariş → hangisi belli değil, işaret yok');
+    A.ata('stokSubView', 'bekleyen');
+    A.ctx.mbStogaGir('h1', 'B');
+    assert.equal(A.calistir('stokSubView'), 'malzeme'); assert.equal(A.calistir('malzemeSubView'), 'kodgiris');
+    assert.equal(A.calistir('stokGirisFoundId'), 'h1');
+    assert.equal(A.calistir("JSON.stringify(stokGirisIstekKapat)"), '{"B":true}');
+  } finally {
+    A.ata('render', eskiRender); A.ata('malzemeAcikIstekler', eskiAcik);
+    A.ata('stokSubView', 'genel'); A.ata('stokGirisFoundId', null); A.ata('stokGirisIstekKapat', {});
+  }
+});

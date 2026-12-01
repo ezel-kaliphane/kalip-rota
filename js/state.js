@@ -705,7 +705,7 @@ function stokGirisIstekKutulariHtml(itemId){
   if(typeof ensureMalzemeBekleyenLoaded==='function') ensureMalzemeBekleyenLoaded();
   const liste = malzemeAcikIstekler(itemId); if(!liste.length) return '';
   return `<div class="notice" style="--nc:var(--warn);margin:0 0 12px;padding:9px 12px"><div class="notice-sub">
-    <b>Bu malzemenin açık siparişi var.</b> Bu giriş bir siparişin teslimiyse işaretle — girilen miktar o siparişe teslim sayılır (tamamı gelince sipariş kapanır):
+    <b>Bu malzemenin açık siparişi var.</b> Bu giriş siparişin teslimiyse işaretli bırak — girilen miktar o siparişe teslim sayılır, tamamı gelince sipariş kapanır (kısmi gelirse kalanı yolda kalır). Sipariş dışı bir girişse işareti kaldır:
     ${liste.map(s=>`<label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer">
       <input type="checkbox" style="width:auto" ${stokGirisIstekKapat[s.istekNo]?'checked':''} onchange="stokGirisIstekKapat['${escJs(s.istekNo)}']=this.checked">
       İstek <b class="mono">${esc(s.istekNo)}</b> · ${s.miktar==null?'miktar bilinmiyor':s.miktar+' '+esc(s.birim||'')+(s.gelen>0?` (${s.gelen} geldi, ${s.kalan} yolda)`:'')} · ${s.bagli.length} iş emri bekliyor</label>`).join('')}
@@ -727,6 +727,10 @@ function stockGirisSecKalem(itemId){
   stokGirisCubukBoyu = '';
   stokGirisKesik = false; stokGirisParcaBoy = ''; stokGirisParcaAdet = '';
   stokGirisIstekKapat = {};
+  /* Tek açık sipariş varsa teslim kutusu işaretli gelir (01.12.2026): "Geldi" artık yalnız burada; unutulursa
+     sipariş sonsuza dek "yolda" kalırdı. Giriş sipariş değilse (sayım düzeltmesi vb.) işaret kaldırılır. */
+  const acikIstek = typeof malzemeAcikIstekler === 'function' ? malzemeAcikIstekler(itemId) : [];
+  if(acikIstek.length === 1) stokGirisIstekKapat[acikIstek[0].istekNo] = true;
   render();
 }
 function stokGirisScanQr(){

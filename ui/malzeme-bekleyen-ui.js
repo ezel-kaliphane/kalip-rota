@@ -673,6 +673,21 @@ function renderMbIstekModal(){
     </div></div>`;
 }
 /* Grup başlığının altında açık siparişler: miktar, bağlı iş emirleri, fazla/eksik, Geldi. */
+/* GELDİ TEK YERDE (01.12.2026, kullanıcı: "iki yerde de malzeme geldi demek saçma"): buradaki "Geldi" ve
+   "Kısmi geldi" düğmeleri kaldırıldı. Sipariş yalnız stok girişiyle teslim alınır (Hammadde → Kod ile Giriş,
+   "bu giriş siparişin teslimi" kutusu) — böylece stoğa girmeden "geldi" deyip yolda/stok hesabını şaşırtmak
+   da olmuyor. "Stoğa gir" o ekrana kısayol: kalem seçili, bu siparişin kutusu işaretli. */
+function mbStogaGir(hid, istekNo){
+  if(!canManageStock()) return;
+  const it = (stockItems || {})[hid]; if(!it){ toast('Hammadde kalemi bulunamadı'); return; }
+  stokSubView = 'malzeme';
+  malzemeSubView = 'kodgiris';
+  stokGirisArama = [it.kod, it.cap].filter(Boolean).join(' ');
+  stockGirisSecKalem(hid);
+  stokGirisIstekKapat = { [istekNo]: true };
+  render();
+  if(typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0);
+}
 function mbSiparislerHtml(g){
   if(!g.it) return '';
   const liste = malzemeAcikIstekler(g.hid); if(!liste.length) return '';
@@ -702,8 +717,7 @@ function mbSiparislerHtml(g){
             `malzemeIstekGeldiKaydet('${escJs(s.istekNo)}','${escJs(g.hid)}')`,
             "mbGeldiAcik=null; render()");
           return `${malzemeIstekNoYetkisi() ? `<button class="btn-ghost mb-mini" onclick="mbSiparisMiktarAcik='${escJs(s.anahtar)}'; mbSiparisMiktarDeger='${s.miktar||''}'; mbGeldiAcik=null; render(); setTimeout(()=>{ const el=document.getElementById('mb-miktar-${escJs(s.anahtar)}'); if(el){ el.focus(); el.select(); } },30)">${s.miktar==null?'Miktar gir':'Miktarı düzelt'}</button>` : ''}
-            ${canManageStock() ? `${s.miktar!=null ? `<button class="btn-ghost mb-mini" title="Siparişin bir kısmı geldi — gelen miktarı gir, kalanı yolda kalır" onclick="mbSiparisMiktarAcik=null; malzemeIstekKismiAc('${escJs(s.istekNo)}','${escJs(g.hid)}')">Kısmi geldi</button>` : ''}
-            <button class="btn-ghost mb-mini mb-sip-geldi" title="Siparişin tamamı geldi" onclick="malzemeIstekGeldi('${escJs(s.istekNo)}','${escJs(g.hid)}')">Geldi</button>` : ''}`;
+            ${canManageStock() ? `<button class="btn-ghost mb-mini mb-sip-geldi" title="Malzeme geldi — Hammadde → Kod ile Giriş açılır, bu sipariş teslim olarak işaretli gelir" onclick="mbStogaGir('${escJs(g.hid)}','${escJs(s.istekNo)}')">${ico('plus',12)} Stoğa gir</button>` : ''}`;
         })()}
       </span>
     </div>`; }).join('')}</div>`;
