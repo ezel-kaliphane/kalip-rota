@@ -3017,6 +3017,7 @@ const EKRAN_BASLIKLARI = {
   stokYonetim:  { ustu:()=>{ const t=(typeof STOK_BOLUMLERI!=='undefined') ? STOK_BOLUMLERI.find(b=>b.key===stokSubView) : null;
                              return 'Stok / '+(t ? t.label : 'Genel Bakış'); }, baslik:'Stok Takibi' },
   excelYukleme: { ustu:'Yönetim', baslik:'Excel Yükleme' },
+  kolaySiparis: { ustu:'Satın alma', baslik:'Kolay Sipariş', alt:'CANİAS kodu + adet → ŞABLON Excel' },
   operatorler: { ustu:'Yönetim', baslik:'Operatörler' },
   adminSettings:{ ustu:'Yönetim', baslik:'Ayarlar' },
 };
@@ -3308,6 +3309,7 @@ function adminNavOgeleri(){
   else if(!(session.isSef || session.isUretimSef) && isAdminTabVisible('analiz')) o.push({ key:'analiz', label:'Analiz', ikon:'chart', aktif: view==='analiz', tikla:"setView('analiz')" });
   if(canCreateTadilat() && isAdminTabVisible('tadilat')) o.push({ key:'tadilat', label:'Tadilat', ikon:'wrench', aktif: view==='tadilatYonetim', tikla:"setView('tadilatYonetim')" });
   if(stokErisimVar()) o.push({ key:'stok', label:'Stok', ikon:'box', aktif: view==='stokYonetim', tikla:"setView('stokYonetim')" });
+  if(typeof ksYetki==='function' && ksYetki()) o.push({ key:'kolaySiparis', label:'Kolay Sipariş', ikon:'file', aktif: view==='kolaySiparis', tikla:'gotoKolaySiparis()' });   // 07.12.2026 — ui/kolay-siparis.js
   if(session.isAdmin){
     o.push({ key:'excel', label:'Excel Yükleme', ikon:'upload', aktif: view==='excelYukleme', tikla:'gotoExcelYukleme()', yonetim:true });
     if(session.isSuperAdmin) o.push({ key:'operatorler', label:'Operatörler', ikon:'users', aktif: view==='operatorler', tikla:'gotoOperatorler()', yonetim:true });
@@ -3808,6 +3810,8 @@ function renderAdmin(){
     body = renderOperatorler();
   } else if(view==='excelYukleme'){
     body = renderExcelYukleme();
+  } else if(view==='kolaySiparis'){
+    body = renderKolaySiparis();
   } else if(view==='genelBakis'){
     body = renderGenelBakis();
   } else if(view==='matrix'){

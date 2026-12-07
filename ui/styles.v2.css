@@ -1972,3 +1972,24 @@ button.mb-istek-no{border-color:var(--warn-border)}
 .mba-d.bitti,.mba-d.rota{color:var(--success-text)}
 .mba-sayfa{display:flex;gap:6px;flex-wrap:wrap}
 @media (max-width:600px){.mba-tarih{width:100%}.mba-tarih input[type=date]{min-width:0;flex:1}.mba-bas-gec{margin-left:0}}
+
+/* ===== Kolay Sipariş (07.12.2026) — ui/kolay-siparis.js ===== */
+.ks-wrap{max-width:1100px}
+.ks-ust{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
+.ks-ust .btn-primary{width:auto;padding:9px 16px;display:flex;align-items:center;gap:6px}
+.ks-bilgi{font-size:12px;color:var(--text-muted)}
+.ks-ara-kutu{position:relative;margin-bottom:14px}
+.ks-ara{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:0 12px;color:var(--text-muted)}
+.ks-ara:focus-within{border-color:var(--accent)}
+.ks-ara input{flex:1;border:none;background:transparent;margin:0;padding:12px 0;font-size:14px;box-shadow:none}
+.ks-ara input:focus{outline:none}
+.ks-sonuc{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:var(--card-shadow);max-height:360px;overflow-y:auto;padding:4px}
+.ks-sonuc-satir{display:flex;align-items:baseline;gap:10px;width:100%;text-align:left;background:transparent;border:none;border-radius:7px;padding:8px 10px;color:var(--text);cursor:pointer;font-size:13px}
+.ks-sonuc-satir b{color:var(--accent);flex:none}
+.ks-sonuc-satir span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ks-sonuc-satir small{color:var(--text-subtle);flex:none;font-size:11px}
+.ks-sonuc-satir:hover,.ks-sonuc-satir.secili{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.ks-bos{padding:10px 12px;font-size:12.5px;color:var(--text-muted)}
+.ks-tablo td{vertical-align:middle}
+.ks-tablo input{width:100%;padding:7px 9px}
+@media (max-width:700px){.ks-tablo th:nth-child(3),.ks-tablo td:nth-child(3){display:none}.ks-bilgi{width:100%}}

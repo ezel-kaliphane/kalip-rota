@@ -304,7 +304,7 @@ function renderOperator(){
             ${selOpt ? (isManualInput
               ? (selOpt.tur==='boy'
                 ? `<label for="nf-stok-miktar" style="font-size:11.5px;font-weight:600;color:var(--text-muted);display:block;margin-bottom:4px">1 parçanın boyu (${esc(selOpt.birim||'mm')})</label>
-                   <input id="nf-stok-miktar" type="number" inputmode="decimal" placeholder="ör. 25" value="${esc(newForm.stockMiktar)}" oninput="newForm.stockMiktar=this.value; kesimOzetGuncelle('nf-kesim-ozet', this.value, document.getElementById('nf-adet')?.value ?? newForm.adet, ${String(newForm.stockItemId||'').includes('::')?'false':'true'}, newForm.stockItemId)">
+                   <input id="nf-stok-miktar" type="number" inputmode="decimal" placeholder="ör. 25" value="${esc(newForm.stockMiktar)}" oninput="newForm.stockMiktar=this.value; kesimOzetGuncelle('nf-kesim-ozet', this.value, document.getElementById('nf-adet')?.value ?? newForm.adet, ${String(newForm.stockItemId||'').includes('::')?'false':'true'}, newForm.stockItemId)"${(newForm.ekCubuklar||[]).length ? ' onblur="render()"' : ''}>
                    <div id="nf-kesim-ozet" style="font-size:11.5px;color:var(--text-muted);margin-top:4px${(newForm.ekCubuklar||[]).length ? ';display:none' : ''}">${esc(kesimOzetYazi(newForm.stockMiktar, newForm.adet, !String(newForm.stockItemId||'').includes('::'), newForm.stockItemId))}</div>
                    ${nfEkCubukHtml()}`
                 : `<input id="nf-stok-miktar" type="number" placeholder="Kullanılan miktar (${esc(selOpt.birim||'')})" value="${esc(newForm.stockMiktar)}" oninput="newForm.stockMiktar=this.value">`)

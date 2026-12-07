@@ -1126,3 +1126,25 @@ test('BAŞLAT: ilk operasyonda iki çubuktan kesim — her çubuk kendi adediyle
     A.ata('__a', eskiAyar); A.calistir('appSettings.stockTrackingEnabled = __a');
   }
 });
+
+test('Kolay Sipariş: CANİAS kodu ara → satır ekle (Enter), adet + açıklama → ŞABLON satırları (07.12.2026)', () => {
+  const eskiRender = A.calistir('render'); A.ata('render', function(){});
+  A.ata('stockItems', { a: { kod: '4140', cap: 'Ø110', isim: '4140', canias: 'KLPHM000573', tur: 'boy', birim: 'mm' } });
+  A.ata('toolCatalog', { t: { ad: 'TNMG 160404', marka: 'Sandvik', canias: 'KLPSF000100' } });
+  A.ata('ksSatirlar', []); A.ata('session', { username: 'SA', isSuperAdmin: true, isAdmin: true });
+  try{
+    assert.equal(A.ctx.ksSonuclar('klphm000573')[0].kod, 'KLPHM000573');
+    assert.equal(A.ctx.ksSonuclar('tnmg')[0].kod, 'KLPSF000100');
+    A.ata('ksAra', '4140 110'); A.ctx.ksAraTus({ key: 'Enter', preventDefault(){} });
+    A.ata('ksAra', 'O0000007'); A.ctx.ksAraTus({ key: 'Enter', preventDefault(){} });   // listede yok ama kod gibi → olduğu gibi
+    A.ctx.ksEkle('KLPHM000573');   // tekrar eklenmez
+    assert.equal(A.calistir('ksSatirlar.map(s => s.kod).join()'), 'KLPHM000573,O0000007');
+    A.ctx.ksAlan(0, 'adet', '5'); A.ctx.ksAlan(0, 'aciklama', 'acil');
+    const r = A.ctx.ksExcelSatirlari(A.calistir('ksSatirlar').filter(s => A.ctx.ksMiktar(s) > 0), new Date(2026, 11, 7).getTime());
+    assert.equal(r.length, 2, 'adetsiz satır alınmaz');
+    assert.equal(r[0].join('|'), 'MALZEME|ONCELIK|MIKTAR|IHTIYACTARIHI|SATINALMA|ACIKLAMA|BIRIM');
+    assert.equal([r[1][0], r[1][1], r[1][2], r[1][4], r[1][5], r[1][6]].join('|'), 'KLPHM000573|2|5|180|acil|AD');
+    const eskiYukle = A.ctx.ensureToolCatalogLoaded; A.ctx.ensureToolCatalogLoaded = () => {};
+    try{ assert.match(A.ctx.renderKolaySiparis(), /ks-adet-1/); } finally { A.ctx.ensureToolCatalogLoaded = eskiYukle; }
+  } finally { A.ata('render', eskiRender); A.ata('ksSatirlar', []); A.ata('ksAra', ''); }
+});
