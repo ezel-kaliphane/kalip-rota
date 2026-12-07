@@ -232,7 +232,7 @@ function baslat(){
     });
     toast(`${items.length} iş emri birlikte başlatıldı`);
     fasonGonderim = null;
-    newForm = { isEmriNo:'', bilesen:'', makine: (STATE.operators[session.username]||{}).defaultMachine || '', malzemeCinsi:'', capBoy:'', adet:'', not:'', sonOperasyon:false, stockItemId:'', stockMiktar:'', cokluMode:false, cokluItems:[{isEmriNo:'',bilesen:'',adet:'',stockItemId:'',stockMiktar:''},{isEmriNo:'',bilesen:'',adet:'',stockItemId:'',stockMiktar:''}] };
+    newForm = { isEmriNo:'', bilesen:'', makine: (STATE.operators[session.username]||{}).defaultMachine || '', malzemeCinsi:'', capBoy:'', adet:'', not:'', sonOperasyon:false, stockItemId:'', stockMiktar:'', ekCubuklar:[], cokluMode:false, cokluItems:[{isEmriNo:'',bilesen:'',adet:'',stockItemId:'',stockMiktar:''},{isEmriNo:'',bilesen:'',adet:'',stockItemId:'',stockMiktar:''}] };
     activeGroupId = groupId;
     activeDetailId = null;
     view = 'list';
@@ -265,7 +265,7 @@ function baslat(){
   if(typeof fasonIsilGerekli==='function' && fasonIsilGerekli(makine, [{ talepNo, isEmriNo, adet, kg: (document.getElementById('nf-fason-kg')?.value ?? newForm.fasonKg ?? '').trim() }])) return;
   if(typeof acilBaslatOnayi==='function' && !acilBaslatOnayi(makine, [{ talepNo, isEmriNo }])) return;
   const wasFirst = isFirstOperationFor(isEmriNo, talepNo);
-  let stockItemIdSel = '', stockLotIdSel = null, stockMiktarSel = 0, stockKesim = null;
+  let stockItemIdSel = '', stockLotIdSel = null, stockMiktarSel = 0, stockKesim = null, stockParcalar = null;
   if(stockEnabled() && wasFirst){
     /* Telefonda form iki adımlı: hammadde 1. adımda seçiliyor, BAŞLAT 2. adımda — kutu artık DOM'da
        yok. Önceden burada boş okunuyor ve seçilen hammadde stoktan HİÇ düşülmüyordu (07.10.2026). */
@@ -281,6 +281,12 @@ function baslat(){
         if(stockLotIdSel || boyMu){ stockKesim = kesimToplami(girilen, adet, stockItemIdSel); stockMiktarSel = stockKesim.toplam; }   // 1 parça boyu × adet + testere payı
         else stockMiktarSel = Number(girilen) || 0;
         if(stockMiktarSel<=0){ toast((stockLotIdSel || boyMu) ? '1 parçanın boyunu girin' : 'Kullanılan hammadde miktarını girin'); return; }
+        /* Birden çok çubuktan kesim (07.12.2026) — her çubuk kendi adediyle ayrı düşülür */
+        if(stockLotIdSel && (newForm.ekCubuklar || []).some(e => e && e.deger)){
+          const d = cubukDagilimi(rawVal, newForm.ekCubuklar, adet);
+          if(d.hata){ toast(d.hata); return; }
+          if(d.satirlar.length > 1) stockParcalar = d.satirlar.map(s => { const [iid, lid] = s.deger.split('::'); const k = kesimToplami(girilen, s.adet, s.deger); return { itemId: iid, lotId: lid, miktar: k.toplam, k }; });
+        }
         if(!stoksuzTuketimOnay([{ itemId: stockItemIdSel, lotId: stockLotIdSel, miktar: stockMiktarSel }])) return;
       } else {
         stockMiktarSel = Number(adet)||0;
@@ -300,9 +306,10 @@ function baslat(){
   if(fasonGonderim && typeof fasonGonderimAlanlari==='function') Object.assign(entry, fasonGonderimAlanlari(id, talepNo, isEmriNo));
   fasonGonderim = null;
   DB.ref('entries/'+id).set(entry);
-  if(stockItemIdSel && stockMiktarSel>0) consumeStock(stockItemIdSel, stockLotIdSel, stockMiktarSel, stockKesim ? { isEmriNo, talepNo, parcaBoy: stockKesim.parcaBoy, adet: stockKesim.adet, kesimPayi: stockKesim.kesimPayi } : { isEmriNo, talepNo, adet });
+  if(stockParcalar) stockParcalar.forEach(p => consumeStock(p.itemId, p.lotId, p.miktar, { isEmriNo, talepNo, parcaBoy: p.k.parcaBoy, adet: p.k.adet, kesimPayi: p.k.kesimPayi }));
+  else if(stockItemIdSel && stockMiktarSel>0) consumeStock(stockItemIdSel, stockLotIdSel, stockMiktarSel, stockKesim ? { isEmriNo, talepNo, parcaBoy: stockKesim.parcaBoy, adet: stockKesim.adet, kesimPayi: stockKesim.kesimPayi } : { isEmriNo, talepNo, adet });
   toast(pendingParti ? `Operasyon başlatıldı — bekleyen ${pendingParti.adet} adetlik partiye bağlandı` : 'Operasyon başlatıldı');
-  newForm = { isEmriNo:'', bilesen:'', makine: (STATE.operators[session.username]||{}).defaultMachine || '', malzemeCinsi:'', capBoy:'', adet:'', not:'', sonOperasyon:false, stockItemId:'', stockMiktar:'', cokluMode:false, cokluItems:[{isEmriNo:'',bilesen:'',adet:'',stockItemId:'',stockMiktar:''},{isEmriNo:'',bilesen:'',adet:'',stockItemId:'',stockMiktar:''}] };
+  newForm = { isEmriNo:'', bilesen:'', makine: (STATE.operators[session.username]||{}).defaultMachine || '', malzemeCinsi:'', capBoy:'', adet:'', not:'', sonOperasyon:false, stockItemId:'', stockMiktar:'', ekCubuklar:[], cokluMode:false, cokluItems:[{isEmriNo:'',bilesen:'',adet:'',stockItemId:'',stockMiktar:''},{isEmriNo:'',bilesen:'',adet:'',stockItemId:'',stockMiktar:''}] };
   activeDetailId = id;
   view = 'list';
   render();

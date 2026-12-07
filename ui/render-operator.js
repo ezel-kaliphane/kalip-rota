@@ -305,7 +305,8 @@ function renderOperator(){
               ? (selOpt.tur==='boy'
                 ? `<label for="nf-stok-miktar" style="font-size:11.5px;font-weight:600;color:var(--text-muted);display:block;margin-bottom:4px">1 parçanın boyu (${esc(selOpt.birim||'mm')})</label>
                    <input id="nf-stok-miktar" type="number" inputmode="decimal" placeholder="ör. 25" value="${esc(newForm.stockMiktar)}" oninput="newForm.stockMiktar=this.value; kesimOzetGuncelle('nf-kesim-ozet', this.value, document.getElementById('nf-adet')?.value ?? newForm.adet, ${String(newForm.stockItemId||'').includes('::')?'false':'true'}, newForm.stockItemId)">
-                   <div id="nf-kesim-ozet" style="font-size:11.5px;color:var(--text-muted);margin-top:4px">${esc(kesimOzetYazi(newForm.stockMiktar, newForm.adet, !String(newForm.stockItemId||'').includes('::'), newForm.stockItemId))}</div>`
+                   <div id="nf-kesim-ozet" style="font-size:11.5px;color:var(--text-muted);margin-top:4px${(newForm.ekCubuklar||[]).length ? ';display:none' : ''}">${esc(kesimOzetYazi(newForm.stockMiktar, newForm.adet, !String(newForm.stockItemId||'').includes('::'), newForm.stockItemId))}</div>
+                   ${nfEkCubukHtml()}`
                 : `<input id="nf-stok-miktar" type="number" placeholder="Kullanılan miktar (${esc(selOpt.birim||'')})" value="${esc(newForm.stockMiktar)}" oninput="newForm.stockMiktar=this.value">`)
               : `<div style="font-size:11.5px;color:var(--text-muted)">Otomatik: Adet kadar (${esc(newForm.adet||'?')} ${esc(selOpt.birim||'')}) düşülecek</div>`) : ''}
           </div>`;
@@ -620,4 +621,44 @@ function nfAdetFarkHtml(){
   if(newForm.cokluMode || !String(newForm.isEmriNo || '').trim()) return '';
   const y = nfAdetFarkYazi(nfAdetKaynagi(newForm.isEmriNo, newForm.bilesen), newForm.adet);
   return y ? `<div style="font-size:12px;color:var(--warn-text, var(--warn));font-weight:600;margin:-6px 0 12px">${ico('alert',12)} ${esc(y)}</div>` : '';
+}
+
+/* Birden çok çubuktan kesim (07.12.2026) — bkz. cubukDagilimi (js/state.js). Seçili çubuğun altında
+   "+ Başka çubuktan da kes": aynı kalemin diğer çubukları + kaç adet. Kalan adet seçili çubuktan. */
+function nfEkCubukSecenekleri(sel){
+  const [iid, lid] = String(sel || '').split('::'); const it = (stockItems || {})[iid];
+  if(!it || !lid || it.tur !== 'boy') return [];
+  return lotsArray(it).filter(l => l.id !== lid && (Number(l.boy) || 0) > 0).map(l => ({ value: iid + '::' + l.id, label: lotYazi(l, it.birim) }));
+}
+function nfEkCubukEkle(){ newForm.ekCubuklar = (newForm.ekCubuklar || []).concat([{ deger: '', adet: '1' }]); render(); }
+function nfEkCubukSil(i){ (newForm.ekCubuklar || []).splice(i, 1); render(); }
+function nfEkCubukHtml(){
+  const f = newForm, sec = nfEkCubukSecenekleri(f.stockItemId);
+  const [iid] = String(f.stockItemId || '').split('::');
+  f.ekCubuklar = (f.ekCubuklar || []).filter(e => !e.deger || String(e.deger).split('::')[0] === iid);   // kalem değişince eski satırlar düşer
+  const ek = f.ekCubuklar;
+  if(!sec.length) return '';
+  const it = stockItems[iid], b = esc((it && it.birim) || 'mm');
+  const satirlar = ek.map((e, i) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">
+      <select id="nf-ek-cubuk-${i}" onchange="newForm.ekCubuklar[${i}].deger=this.value; render()" style="flex:1;margin-bottom:0;min-width:0">
+        <option value="">Çubuk seç…</option>
+        ${sec.map(o => `<option value="${esc(o.value)}" ${o.value === e.deger ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+      </select>
+      <input id="nf-ek-adet-${i}" inputmode="numeric" style="width:70px;margin-bottom:0" placeholder="adet" value="${esc(e.adet || '')}" oninput="this.value=this.value.replace(/\\D/g,''); newForm.ekCubuklar[${i}].adet=this.value" onblur="render()">
+      <span style="font-size:11.5px;color:var(--text-muted)">adet</span>
+      <button type="button" class="btn-ghost" style="padding:8px 10px;flex-shrink:0" title="Kaldır" onclick="nfEkCubukSil(${i})">${ico('trash', 14)}</button>
+    </div>`).join('');
+  let ozet = '';
+  if(ek.some(e => e.deger)){
+    const d = cubukDagilimi(f.stockItemId, ek, f.adet);
+    const pb = Number(String(f.stockMiktar || '').replace(',', '.')) || 0;
+    ozet = d.hata ? `<div style="font-size:11.5px;color:var(--danger);margin-top:6px">${ico('alert', 13)} ${esc(d.hata)}</div>`
+      : `<div style="font-size:11.5px;color:var(--text-muted);margin-top:6px;display:flex;flex-direction:column;gap:2px">${d.satirlar.map((s, i) => {
+          const l = lotBul(s.deger), k = kesimToplami(pb, s.adet, s.deger), kalan = l ? Math.round(((Number(l.boy) || 0) - k.toplam) * 100) / 100 : null;
+          return `<span>${i === 0 ? 'Seçili' : 'Ek'} çubuk <b>${esc(l ? lotYazi(l, it.birim) : '?')}</b>: ${s.adet} × ${pb || '?'} ${b}${k.kesimPayi ? ' + ' + k.kesimPayi + ' pay' : ''} = ${pb ? k.toplam : '?'} ${b}${pb && kalan != null ? ` → <b style="color:${kalan < 0 ? 'var(--danger)' : 'var(--success)'}">${kalan} ${b} kalır</b>` : ''}</span>`; }).join('')}</div>`;
+  }
+  return `<div style="margin-top:8px">
+    ${satirlar}${ozet}
+    ${ek.length < sec.length ? `<button type="button" class="btn-ghost" style="width:auto;padding:6px 12px;margin-top:6px;font-size:12px" onclick="nfEkCubukEkle()">${ico('plus', 13)} Başka çubuktan da kes</button>` : ''}
+  </div>`;
 }

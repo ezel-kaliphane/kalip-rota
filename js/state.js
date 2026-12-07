@@ -543,6 +543,28 @@ function kesimToplami(parcaBoy, adet, itemId){
   const pay = yok ? 0 : (typeof MALZEME_KESIM_PAYI_MM !== 'undefined' ? MALZEME_KESIM_PAYI_MM : 3) * n;
   return { parcaBoy: p, adet: n, kesimPayi: pay, toplam: p > 0 ? Math.round((p * n + pay) * 100) / 100 : 0 };
 }
+/* BİRDEN ÇOK ÇUBUKTAN KESİM (07.12.2026, kullanıcı: "aynı işe birden farklı çubuklardan parça çıkılamıyor — 300 mm ve
+   500 mm çubuk, 2 adet × 260 mm: biri 40, diğeri 240 kalmalı"). Operatör seçili çubuğa ek olarak aynı kalemin başka
+   çubuklarından kaç adet kestiğini girer; kalan adet seçili çubuktan kesilir. Her çubuk kendi hareketini yazar (parça
+   boyu aynı, testere payı her çubukta kesim başına). Saf: anaDeger 'itemId::lotId', ekler [{deger, adet}].
+   Dönüş { satirlar:[{deger, adet}] } ya da { hata }. Başka kaleme ait / artık olmayan ek çubuklar yok sayılır. */
+function cubukDagilimi(anaDeger, ekler, adetToplam){
+  const ana = String(anaDeger || ''), [iid, lid] = ana.split('::');
+  const n = Math.round(Number(adetToplam) || 0);
+  if(!lid) return { satirlar: [] };
+  const it = typeof stockItems !== 'undefined' && stockItems ? stockItems[iid] : null;
+  const ek = (ekler || []).filter(e => e && e.deger && String(e.deger).split('::')[0] === iid && it && it.lots && it.lots[String(e.deger).split('::')[1]]);
+  if(!ek.length) return { satirlar: [{ deger: ana, adet: n }] };
+  const gorulen = new Set([ana]); let ekTop = 0;
+  for(const e of ek){
+    const a = Math.round(Number(e.adet) || 0);
+    if(!(a > 0)) return { hata: 'Ek çubuktan kaç adet kesildiğini girin' };
+    if(gorulen.has(e.deger)) return { hata: 'Aynı çubuk iki kez seçilmiş' };
+    gorulen.add(e.deger); ekTop += a;
+  }
+  if(!(n > ekTop)) return { hata: `Toplam adet (${n || 0}), ek çubuklardan kesilen ${ekTop} adetten fazla olmalı — seçili çubuktan en az 1 adet kesilir` };
+  return { satirlar: [{ deger: ana, adet: n - ekTop }].concat(ek.map(e => ({ deger: String(e.deger), adet: Math.round(Number(e.adet)) }))) };
+}
 function kesimOzetYazi(parcaBoy, adet, stoksuz, itemId){
   const k = kesimToplami(parcaBoy, adet, itemId);
   if(!(k.parcaBoy > 0)) return '1 parçanın boyunu yaz — uygulama adetle çarpar, testere payını ekler';

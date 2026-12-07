@@ -1089,3 +1089,40 @@ test('Geldi tek yerde: Bekleyenler "Stoğa gir" Kod ile Giriş\'i kalem seçili 
     A.ata('stokSubView', 'genel'); A.ata('stokGirisFoundId', null); A.ata('stokGirisIstekKapat', {});
   }
 });
+
+test('Birden çok çubuktan kesim: 300 + 500 mm çubuk, 2 × 260 mm → her çubuktan 1 adet, ayrı ayrı düşülür (07.12.2026)', () => {
+  A.ata('stockItems', { d91: { kod: '2344', cap: 'Ø91', tur: 'boy', birim: 'mm', lots: { A: { boy: 300 }, B: { boy: 500 }, C: { boy: 900 } } }, x: { kod: '4140', tur: 'boy', birim: 'mm', lots: { Z: { boy: 100 } } } });
+  const d = A.ctx.cubukDagilimi('d91::A', [{ deger: 'd91::B', adet: '1' }], '2');
+  assert.equal(JSON.stringify(d.satirlar), JSON.stringify([{ deger: 'd91::A', adet: 1 }, { deger: 'd91::B', adet: 1 }]));
+  const k = A.ctx.kesimToplami(260, 1, 'd91::A');
+  assert.equal(300 - k.toplam, 37, '300 − (260 + 3 testere payı)'); assert.equal(500 - A.ctx.kesimToplami(260, 1, 'd91::B').toplam, 237);
+  assert.equal(A.ctx.cubukDagilimi('d91::A', [], '2').satirlar.length, 1, 'ek çubuk yoksa tek çubuk');
+  assert.match(A.ctx.cubukDagilimi('d91::A', [{ deger: 'd91::B', adet: '2' }], '2').hata, /fazla olmalı/);
+  assert.match(A.ctx.cubukDagilimi('d91::A', [{ deger: 'd91::B', adet: '1' }, { deger: 'd91::B', adet: '1' }], '5').hata, /iki kez/);
+  assert.match(A.ctx.cubukDagilimi('d91::A', [{ deger: 'd91::B', adet: '' }], '3').hata, /kaç adet/);
+  assert.equal(A.ctx.cubukDagilimi('d91::A', [{ deger: 'x::Z', adet: '1' }], '2').satirlar.length, 1, 'başka kalemin çubuğu yok sayılır');
+  const u = A.ctx.cubukDagilimi('d91::A', [{ deger: 'd91::B', adet: '2' }, { deger: 'd91::C', adet: '3' }], '6');
+  assert.equal(u.satirlar.map(s => s.adet).join(','), '1,2,3');
+});
+
+test('BAŞLAT: ilk operasyonda iki çubuktan kesim — her çubuk kendi adediyle ayrı düşülür (07.12.2026)', () => {
+  const eskiDB = A.calistir('DB'), eskiE = A.calistir('STATE.entries');
+  const guncel = [];
+  A.ata('DB', { ref: y => ({ set: () => Promise.resolve(), update: o => { guncel.push(o); return Promise.resolve(); }, on(){}, once: () => Promise.resolve({ val: () => null }) }) });
+  A.ata('session', { username: 'OPRT7', displayName: 'Serkan' });
+  const eskiGAM = A.ctx.getAllowedMachines, eskiGTI = A.ctx.getTalepInfo, eskiAyar = A.calistir('appSettings.stockTrackingEnabled');
+  A.ctx.getAllowedMachines = () => ['TES01 · Testere'];
+  A.ctx.getTalepInfo = k => k === '2612010001' ? { malzemeKodu: 'UC09999999' } : null;
+  A.calistir('appSettings.stockTrackingEnabled = true');
+  A.ata('stockItems', { d91: { kod: '2344', cap: 'Ø91', tur: 'boy', birim: 'mm', lots: { A: { boy: 300 }, B: { boy: 500 } } } });
+  try{
+    A.calistir("STATE.operators = Object.assign(STATE.operators || {}, { OPRT7: { name:'Serkan' } }); STATE.entries = {}");
+    A.calistir("newForm = { isEmriNo:'2612010001', bilesen:'', makine:'TES01 · Testere', adet:'2', not:'', malzemeCinsi:'', capBoy:'', stockItemId:'d91::A', stockMiktar:'260', ekCubuklar:[{ deger:'d91::B', adet:'1' }], cokluMode:false, cokluItems:[] }");
+    A.calistir('baslat()');
+    const lotlar = {}; guncel.forEach(o => Object.keys(o).forEach(k => { const m = k.match(/^stockItems\/d91\/lots\/(\w+)\/boy$/); if(m) lotlar[m[1]] = o[k]; }));
+    assert.equal(lotlar.A, 37, '300 − 263'); assert.equal(lotlar.B, 237, '500 − 263');
+  } finally {
+    A.ata('DB', eskiDB); A.ctx.getAllowedMachines = eskiGAM; A.ctx.getTalepInfo = eskiGTI; A.ata('__e', eskiE); A.calistir('STATE.entries = __e');
+    A.ata('__a', eskiAyar); A.calistir('appSettings.stockTrackingEnabled = __a');
+  }
+});
