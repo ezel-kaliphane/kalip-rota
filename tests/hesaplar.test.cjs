@@ -1153,13 +1153,13 @@ test('Tadilat Atölye analizi: sıra bekleme, net tadilat süresi, toplam süre,
   const S = require('./_uygulama.cjs');
   const t = s => S.ts('2026-12-07 ' + s);
   A.ata('tadilatlar', {
-    a: { atolye: 'tadilat', uKodu: 'U1', adet: '2', olusturmaTs: t('08:00'), olusturanName: 'STOK1',
+    a: { atolye: 'tadilat', uKodu: 'U1', adet: '2', olusturmaTs: t('08:00'), olusturanName: 'STOK1', talepMakine: 'b26',
          operasyonlar: { o1: { makine: 'UT05 · Torna', operatorName: 'Mert', baslamaTs: t('09:00'), bitisTs: t('10:00'), status: 'tamamlandi', sonOperasyon: true,
            durusLog: { d: { ts: t('09:20'), sureMs: 10 * S.DK, neden: 'Çay' } }, duruşToplamMs: 10 * S.DK } } },
-    b: { atolye: 'tadilat', uKodu: 'U2', adet: '1', olusturmaTs: t('08:30'),
+    b: { atolye: 'tadilat', uKodu: 'U2', adet: '1', olusturmaTs: t('08:30'), talepMakine: 'V6',
          operasyonlar: { o1: { makine: 'UT04 · Torna', baslamaTs: t('17:00'), bitisTs: t('17:00') + 1000, status: 'tamamlandi', sonOperasyon: true } } },
-    c: { atolye: 'tadilat', uKodu: 'U3', adet: '5', olusturmaTs: t('11:00') },
-    d: { atolye: 'imalat', uKodu: 'U4', adet: '1', olusturmaTs: t('09:00') }
+    c: { atolye: 'tadilat', uKodu: 'U3', adet: '5', olusturmaTs: t('11:00'), talepMakine: 'B26' },
+    d: { atolye: 'imalat', uKodu: 'U4', adet: '1', olusturmaTs: t('09:00'), talepMakine: 'N3' }
   });
   const simdi = t('12:00');
   A.calistir('nowTick = ' + simdi);
@@ -1175,10 +1175,13 @@ test('Tadilat Atölye analizi: sıra bekleme, net tadilat süresi, toplam süre,
   assert.equal(v.bekleyen.length, 1);
   assert.equal(Math.round(v.makineler.find(m => m.makine.startsWith('UT05')).netMs / S.DK), 50);
   assert.equal(A.ctx.taSure(26 * 36e5), '1 gün 2 sa');
-  const ut05 = A.ctx.taVeri('bugun', 'tadilat', t('18:00'), 'UT05');
-  assert.equal(ut05.isler.length, 1, 'yalnız UT05 üzerinde çalışılan iş'); assert.equal(ut05.isler[0].t.uKodu, 'U1');
-  assert.equal(A.ctx.taVeri('dun', 'tadilat', t('18:00'), 'UT05').isler.length, 0, 'dün yapmadı');
-  assert.equal(A.ctx.taMakineListesi('tadilat').join(), 'UT04,UT05');
-  assert.equal(A.ctx.taKod('Ut05'), 'UT05');
+  // Makine düğmeleri = talep edilen üretim makinesi (atölyenin UT04/UT05'i değil)
+  const b26 = A.ctx.taVeri('bugun', 'tadilat', t('18:00'), 'B26');
+  assert.equal(b26.isler.map(x => x.t.uKodu).sort().join(), 'U1,U3', 'B26 talepleri ("b26" büyük harfe)');
+  assert.equal(A.ctx.taVeri('dun', 'tadilat', t('18:00'), 'B26').isler.length, 0, 'dün tadilat yok');
+  assert.equal(A.ctx.taMakineListesi('tadilat').join(), 'B26,V6', 'imalat atölyesinin N3 talebi yok, UT makineleri yok');
+  assert.equal(A.ctx.taMakineListesi('tumu').join(), 'B26,N3,V6');
+  const h = A.ctx.renderAnalizTadilatAtolye();
+  assert.match(h, /Talep edilen makine/); assert.doesNotMatch(h, /taSetMakine\('UT0/);
   A.ata('tadilatlar', {}); A.calistir('nowTick = Date.now()');
 });

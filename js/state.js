@@ -108,10 +108,23 @@ function uKoduMalzemeAdi(uKodu){
   if(ml[k]) return String(ml[k]);
   const i = getTalepInfo(k);
   if(i && i.malzemeAdi) return i.malzemeAdi;
-  for(const v of Object.values((STATE && STATE.validIsEmri) || {})){
-    if(v && typeof v==='object' && String(v.malzemeKodu||'').trim().toUpperCase()===k && v.malzemeAdi) return v.malzemeAdi;
-  }
-  return '';
+  return _malzemeKoduAdIndeksi()[k] || '';
+}
+/* Performans (08.12.2026): eskiden her çağrıda ~5 000 iş emri tek tek taranıyordu — Analiz → Tadilat Atölye
+   1 300 tadilat için bunu render başına iki kez yaptığından ekran kasıyordu. Malzeme kodu → ilk iş emrinin
+   malzeme adı dizini, iş emri listesi (STATE.validIsEmri) değişince bir kez kurulur; sonuç eskisiyle aynı. */
+let _mkaIndeks = null, _mkaKaynak = null;
+function _malzemeKoduAdIndeksi(){
+  const src = (STATE && STATE.validIsEmri) || null;
+  if(_mkaIndeks && _mkaKaynak === src) return _mkaIndeks;
+  const ix = {};
+  Object.values(src || {}).forEach(v => {
+    if(!v || typeof v !== 'object' || !v.malzemeAdi) return;
+    const mk = String(v.malzemeKodu || '').trim().toUpperCase();
+    if(mk && !(mk in ix)) ix[mk] = v.malzemeAdi;
+  });
+  _mkaIndeks = ix; _mkaKaynak = src;
+  return ix;
 }
 let extraMachines = {}; // admin tarafından sonradan eklenen makineler (Firebase 'machines_extra')
 let hiddenMachines = {}; // silinen dahili makineler (Firebase 'machines_hidden')
