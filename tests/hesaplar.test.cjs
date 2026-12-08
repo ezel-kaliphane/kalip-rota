@@ -1185,3 +1185,20 @@ test('Tadilat Atölye analizi: sıra bekleme, net tadilat süresi, toplam süre,
   assert.match(h, /Talep edilen makine/); assert.doesNotMatch(h, /taSetMakine\('UT0/);
   A.ata('tadilatlar', {}); A.calistir('nowTick = Date.now()');
 });
+
+test('Stok yetkisi: Şef\'te Takım, Karbür ve "Stok · Hammadde" kapalıysa Stok sekmesi ve Kolay Sipariş görünmez (08.12.2026)', () => {
+  const eskiS = A.calistir('session'), eskiP = A.calistir('adminTabPermissions');
+  try{
+    A.ata('session', { username: 'ENSAR', isAdmin: true, isSef: true, displayName: 'Ensar' });
+    A.ata('adminTabPermissions', { ENSAR: { takimStok: false, karbur: false } });
+    assert.equal(A.ctx.stokErisimVar(), true, 'Hammadde kutusu yazılı değil → açık (kimse ekran kaybetmez)');
+    A.ata('adminTabPermissions', { ENSAR: { takimStok: false, karbur: false, hammaddeStok: false } });
+    assert.equal(A.ctx.stokErisimVar(), false);
+    assert.equal(A.ctx.ksYetki(), false, 'Kolay Sipariş de kapanır');
+    assert.ok(!A.ctx.adminNavOgeleri().some(o => o.key === 'stok' || o.key === 'kolaySiparis'));
+    A.ata('adminTabPermissions', { ENSAR: { takimStok: true, karbur: false, hammaddeStok: false } });
+    assert.equal(A.calistir("STOK_BOLUMLERI.filter(b => b.gor()).map(b => b.key).join()"), 'genel,takim');
+    A.ata('session', { username: 'SA', isAdmin: true, isSuperAdmin: true });
+    assert.equal(A.ctx.stokHammaddeGor(), true, 'SuperAdmin her zaman');
+  } finally { A.ata('session', eskiS); A.ata('adminTabPermissions', eskiP); }
+});

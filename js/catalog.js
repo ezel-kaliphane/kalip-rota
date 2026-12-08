@@ -407,6 +407,10 @@ const ADMIN_TAB_DEFS = [
   { key:'isYogunlugu', label:'İş Yoğunluğu' },
   { key:'analiz', label:'Analiz' },
   { key:'tadilat', label:'Tadilat' },
+  /* 08.12.2026: Stok'un Hammadde / Malzeme Bekleyenler / Yarı Mamul / Isıl İşlem bölümleri hiçbir kutuya bağlı
+     değildi (yalnız canManageStock = Şef) — kullanıcı Ensar'da Takım ve Karbür'ü kapatınca Stok yine görünüyordu.
+     Yazılı olmadığı için herkese varsayılan AÇIK (mine[key] !== false) — kimse ekran kaybetmez. */
+  { key:'hammaddeStok', label:'Stok · Hammadde' },
   { key:'takimStok', label:'Stok · Takım & Sarf' },
   { key:'karbur', label:'Stok · Karbür' },
 ];

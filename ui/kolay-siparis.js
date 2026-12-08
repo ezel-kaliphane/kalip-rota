@@ -12,7 +12,7 @@ const KS_ANAHTAR = 'kolay_siparis_taslak';
 let ksAra = '', ksSecili = 0;
 let ksSatirlar = (() => { try{ const v = JSON.parse(localStorage.getItem(KS_ANAHTAR) || '[]'); return Array.isArray(v) ? v : []; }catch(e){ return []; } })();
 function ksKaydet(){ try{ localStorage.setItem(KS_ANAHTAR, JSON.stringify(ksSatirlar)); }catch(e){} }
-function ksYetki(){ return !!(session && session.isAdmin); }
+function ksYetki(){ return !!(session && session.isAdmin) && (typeof stokErisimVar !== 'function' || stokErisimVar()); }   // 08.12.2026: Stok'u göremeyen Kolay Sipariş'i de görmez
 
 /* Aranabilir kodlar: { kod, ad, kaynak } — aynı kod iki kaynakta varsa bir kez */
 function ksKatalog(){

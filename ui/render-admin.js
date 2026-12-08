@@ -959,19 +959,20 @@ function renderMalzemeStokScreen(){
    kalır (toolCatalog* / karbur* / stockItems*), hiçbiri veri paylaşmaz. Yetkiler değişmedi:
    takım ve karbür için mevcut sekme izinleri, malzeme için canManageStock() (SuperAdmin+Şef). */
 const STOK_BOLUMLERI = [
-  { key:'genel',   ikon:'chart',  label:'Genel Bakış',     alt:'üç kaynak bir arada',  gor:()=>true },
+  /* Genel Bakış ancak altındaki bölümlerden biri görünüyorsa (08.12.2026 — eskiden herkese açıktı, Stok sekmesi hiç kapanmıyordu) */
+  { key:'genel',   ikon:'chart',  label:'Genel Bakış',     alt:'üç kaynak bir arada',  gor:()=>STOK_BOLUMLERI.some(b=>b.key!=='genel' && b.gor()) },
   { key:'takim',   ikon:'wrench', label:'Takım & Sarf',    alt:'freze, matkap, sarf',  gor:()=>isAdminTabVisible('takimStok') },
   { key:'karbur',  ikon:'elmas',  label:'Karbür',          alt:'çubuk + tel erozyon',  gor:()=>isAdminTabVisible('karbur') },
-  { key:'malzeme', ikon:'katman', label:'Hammadde', alt:'boy ve adet takibi',   gor:()=>canManageStock() },
+  { key:'malzeme', ikon:'katman', label:'Hammadde', alt:'boy ve adet takibi',   gor:()=>stokHammaddeGor() },
   /* Malzeme Bekleyenler (29.09.2026): sef malzemeligi bulamayinca is emri buraya
      dusuyor. Yetki Hammadde ile ayni (canManageStock = Sef + SuperAdmin) cunku
      isaretlemeyi sef yapiyor. */
-  { key:'bekleyen', ikon:'clock',  label:'Malzeme Bekleyenler', alt:'stok yok, is emri parkta', gor:()=>canManageStock() },
+  { key:'bekleyen', ikon:'clock',  label:'Malzeme Bekleyenler', alt:'stok yok, is emri parkta', gor:()=>stokHammaddeGor() },
   /* Yarı mamul deposu (06.10.2026): FKK'da red verilip başka yerde işlenerek kullanılabilecek
      parçalar kendiliğinden buraya düşer (js/kalite.js). */
-  { key:'yarimamul', ikon:'katman', label:'Yarı Mamul', alt:'FKK red · başka işte kullanılabilir', gor:()=>canManageStock() },
+  { key:'yarimamul', ikon:'katman', label:'Yarı Mamul', alt:'FKK red · başka işte kullanılabilir', gor:()=>stokHammaddeGor() },
   /* Fason ısıl işlem paketleri (15.10.2026): gönderimde girilen tür/HRC/KG, ERP isteği için kopyala + istek no (ui/fason-paket.js) */
-  { key:'isil', ikon:'box', label:'Isıl İşlem', alt:'fason paketleri · istek no', gor:()=>canManageStock() }
+  { key:'isil', ikon:'box', label:'Isıl İşlem', alt:'fason paketleri · istek no', gor:()=>stokHammaddeGor() }
 ];
 
 /* ---- Bölümler: her modülde aynı fiiller, aynı sırada ----
@@ -3121,7 +3122,7 @@ const EXCEL_BOLUMLERI = [
   { key:'veriListeleri', label:'Veri Listeleri', alt:'üretim referans listeleri',
     gor:()=>!!(session && (session.isSuperAdmin || session.isSef)) },
   { key:'malzeme', label:'Hammadde', alt:'stok kalemleri',
-    gor:()=>canManageStock() },
+    gor:()=>stokHammaddeGor() },
   { key:'takim', label:'Takım & Sarf', alt:'katalog',
     gor:()=>(typeof isTakimStokSubTabVisible==='function') && isTakimStokSubTabVisible('excel') },
   { key:'karbur', label:'Karbür', alt:'katalog',
@@ -3357,7 +3358,7 @@ function renderAdmin(){
   if(view==='raporlar') view = 'analiz'; // 05.10.2026'da ayrı Raporlar sekmesi Analiz → Genel'e katıldı
   const viewToTabKey = { report:'rapor', genelBakis:'genelBakis', matrix:'matrix', completed:'completed', isYogunlugu:'isYogunlugu', analiz:'analiz', tadilatYonetim:'tadilat' };
   if(viewToTabKey[view] && !isAdminTabVisible(viewToTabKey[view]) && !(view==='analiz' && sefKaliteAnalizi())){
-    const tabKeyToView = { rapor:'report', genelBakis:'genelBakis', matrix:'matrix', completed:'completed', isYogunlugu:'isYogunlugu', analiz:'analiz', tadilat:'tadilatYonetim', takimStok:'stokYonetim', karbur:'stokYonetim' };
+    const tabKeyToView = { rapor:'report', genelBakis:'genelBakis', matrix:'matrix', completed:'completed', isYogunlugu:'isYogunlugu', analiz:'analiz', tadilat:'tadilatYonetim', hammaddeStok:'stokYonetim', takimStok:'stokYonetim', karbur:'stokYonetim' };
     const fallbackKey = ADMIN_TAB_DEFS.map(t=>t.key).find(k=>isAdminTabVisible(k) && (k!=='tadilat' || canCreateTadilat()) && (k!=='analiz' || !(session.isSef || session.isUretimSef)));
     view = fallbackKey ? tabKeyToView[fallbackKey] : 'report';
   }

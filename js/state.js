@@ -216,6 +216,9 @@ let stockItems = {};
 let stockHareketleri = {};
 function stockEnabled(){ return !!appSettings.stockTrackingEnabled; }
 function canManageStock(){ return !!(session && (session.isSuperAdmin || session.isSef)); }
+/* Hammadde tarafı ekranlarını GÖRME (Hammadde, Malzeme Bekleyenler, Yarı Mamul, Isıl İşlem, Excel → Hammadde):
+   Şef/SuperAdmin + kişi yetkisindeki "Stok · Hammadde" kutusu (08.12.2026). İşlem yetkileri canManageStock'ta kaldı. */
+function stokHammaddeGor(){ return canManageStock() && (typeof isAdminTabVisible !== 'function' || isAdminTabVisible('hammaddeStok')); }
 function canManageBildirimAyarlari(){
   if(!session) return false;
   if(session.isSuperAdmin) return true;
