@@ -1175,5 +1175,10 @@ test('Tadilat Atölye analizi: sıra bekleme, net tadilat süresi, toplam süre,
   assert.equal(v.bekleyen.length, 1);
   assert.equal(Math.round(v.makineler.find(m => m.makine.startsWith('UT05')).netMs / S.DK), 50);
   assert.equal(A.ctx.taSure(26 * 36e5), '1 gün 2 sa');
+  const ut05 = A.ctx.taVeri('bugun', 'tadilat', t('18:00'), 'UT05');
+  assert.equal(ut05.isler.length, 1, 'yalnız UT05 üzerinde çalışılan iş'); assert.equal(ut05.isler[0].t.uKodu, 'U1');
+  assert.equal(A.ctx.taVeri('dun', 'tadilat', t('18:00'), 'UT05').isler.length, 0, 'dün yapmadı');
+  assert.equal(A.ctx.taMakineListesi('tadilat').join(), 'UT04,UT05');
+  assert.equal(A.ctx.taKod('Ut05'), 'UT05');
   A.ata('tadilatlar', {}); A.calistir('nowTick = Date.now()');
 });

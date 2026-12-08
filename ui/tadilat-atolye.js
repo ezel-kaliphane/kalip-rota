@@ -11,10 +11,24 @@
    · Döneme giren iş: dönem içinde açılan ya da dönem içinde makinede çalışılan. Makine dakikası döneme kırpılır.
    · Başlat ile Bitir'e 1 dakikadan kısa arayla basılmış işler (süre kaydı yok) ayrıca sayılır. */
 let taDonem = 'bugun', taAtolye = 'tadilat', taAcik = null, taIsSayfa = 1;
+/* Makine düğmeleri (08.12.2026, kullanıcı: "makine makine seçebilsin, filtreye koyma buton koy — şu makine bugün tadilat
+   yaptı mı yapmadı mı"). Atölyenin tadilat yapmış bütün makineleri düğme; üstünde dönemdeki iş sayısı, 0 ise soluk.
+   Seçilince tüm ekran o makineye süzülür (yalnız o makinede çalışılmış işler). Kod büyük harfe çevrilir ("Ut05" = UT05). */
+let taMakine = null;
+function taKod(m){ return String(m || '').split(' · ')[0].trim().toUpperCase(); }
+function taSetMakine(k){ taMakine = taMakine === k ? null : k; taIsSayfa = 1; render(); }
+function taMakineListesi(atolye){
+  const s = new Set();
+  tadilatArray().forEach(t => {
+    if(t.testKaydi || (atolye !== 'tumu' && (t.atolye || 'imalat') !== atolye)) return;
+    tadilatOperasyonlarArray(t).forEach(o => { const k = taKod(o.makine); if(k) s.add(k); });
+  });
+  return [...s].sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
+}
 const TA_SAYFA = 30;
 const TA_DONEMLER = [['bugun', 'Bugün'], ['dun', 'Dün'], ['hafta', 'Son 1 hafta'], ['ay', 'Son 1 ay']];
 function taSetDonem(k){ taDonem = k; taIsSayfa = 1; render(); }
-function taSetAtolye(k){ taAtolye = k; taIsSayfa = 1; render(); }
+function taSetAtolye(k){ taAtolye = k; taMakine = null; taIsSayfa = 1; render(); }
 function taToggle(k){ taAcik = taAcik === k ? null : k; render(); }
 function taPencere(k, simdi){
   const n = new Date(simdi || Date.now()); n.setHours(0, 0, 0, 0);
@@ -67,18 +81,19 @@ function taIsOzeti(t, simdi){
     yapanlar: [...new Set(ops.map(o => o.operatorName || o.operatorUsername).filter(Boolean))],
     acan: t.olusturanName || t.olusturanUsername || '—' };
 }
-function taVeri(donem, atolye, simdi){
+function taVeri(donem, atolye, simdi, makineKodu){
   const [d0, d1] = taPencere(donem, simdi);
   const isler = [], makine = {};
   tadilatArray().forEach(t => {
     if(t.testKaydi) return;
     if(atolye !== 'tumu' && (t.atolye || 'imalat') !== atolye) return;
     const o = taIsOzeti(t, simdi);
-    const acildi = o.acilis >= d0 && o.acilis < d1;
-    const calisildi = o.kayitlar.some(e => e.startTs < d1 && entryGercekBitis(e) > d0);
+    const kay = makineKodu ? o.kayitlar.filter(e => taKod(e.makine) === makineKodu) : o.kayitlar;
+    const acildi = !makineKodu && o.acilis >= d0 && o.acilis < d1;
+    const calisildi = kay.some(e => e.startTs < d1 && entryGercekBitis(e) > d0);
     if(!acildi && !calisildi) return;
     isler.push(o);
-    o.kayitlar.forEach(e => {
+    kay.forEach(e => {
       const net = araliklarToplam(entryNetAraliklar(e, d0, d1));
       if(!(e.startTs < d1 && entryGercekBitis(e) > d0)) return;
       const k = e.makine || '—', m = makine[k] || (makine[k] = { makine: k, netMs: 0, isler: new Set(), adet: 0, kisiler: new Set(), opSay: 0 });
@@ -126,7 +141,11 @@ function taIsTablosu(l, d0, sirali){
 }
 
 function renderAnalizTadilatAtolye(){
-  const v = taVeri(taDonem, taAtolye), { d0 } = v;
+  const tumMak = taMakineListesi(taAtolye);
+  if(taMakine && !tumMak.includes(taMakine)) taMakine = null;
+  const hepsi = taVeri(taDonem, taAtolye);
+  const v = taMakine ? taVeri(taDonem, taAtolye, null, taMakine) : hepsi, { d0 } = v;
+  const makSay = {}; hepsi.makineler.forEach(m => { const k = taKod(m.makine); makSay[k] = (makSay[k] || 0) + m.isler.size; });
   const etiket = (TA_DONEMLER.find(d => d[0] === taDonem) || [])[1] || '';
   const sureli = v.sureli, bekleyenSirali = v.isler.slice().sort((a, b) => b.beklemeMs - a.beklemeMs);
   const enHizli = sureli.filter(x => x.bitti).slice().sort((a, b) => a.islemMs - b.islemMs);
@@ -138,9 +157,19 @@ function renderAnalizTadilatAtolye(){
     <div class="mba-hazir">${TA_DONEMLER.map(([k, l]) => `<button class="chip ${taDonem === k ? 'active' : ''}" onclick="taSetDonem('${k}')">${l}</button>`).join('')}</div>
     <div class="mba-hazir">${[['tadilat', 'Tadilat Atölye'], ['imalat', 'İmalat Atölye'], ['tumu', 'Tümü']].map(([k, l]) => `<button class="chip ${taAtolye === k ? 'active' : ''}" onclick="taSetAtolye('${k}')">${l}</button>`).join('')}
       <button class="btn-ghost mb-mini" onclick="taExcel()" ${v.isler.length ? '' : 'disabled'}>${ico('file', 12)} Excel</button></div>
-  </div>`;
+  </div>
+  ${tumMak.length ? `<div class="ta-makineler" role="group" aria-label="Makine">
+    <button class="ta-mak ${!taMakine ? 'secili' : ''}" onclick="taMakine=null; taIsSayfa=1; render()"><b>Tüm makineler</b><span>${hepsi.isler.length} iş</span></button>
+    ${tumMak.map(k => { const n = makSay[k] || 0; return `<button class="ta-mak ${taMakine === k ? 'secili' : ''} ${n ? '' : 'bos'}" onclick="taSetMakine('${escJs(k)}')" title="${n ? n + ' işte çalıştı' : 'Bu dönemde tadilat yapmadı'}"><b class="mono">${esc(k)}</b><span>${n ? n + ' iş' : 'yapmadı'}</span></button>`; }).join('')}
+  </div>` : ''}`;
 
-  const yorum = agYorum([
+  const mk = taMakine ? v.makineler.filter(m => taKod(m.makine) === taMakine) : [];
+  const makNet = mk.reduce((s, m) => s + m.netMs, 0);
+  const yorum = taMakine ? agYorum([
+    v.isler.length ? `<b>${esc(taMakine)}</b> ${etiket.toLocaleLowerCase('tr-TR')} <b>${v.isler.length}</b> tadilat işinde çalıştı (<b>${v.toplamAdet}</b> adet), makinede <b>${taSure(makNet)}</b> aktif çalışma kayıtlı; işi yapan: ${esc([...new Set(mk.flatMap(m => [...m.kisiler]))].join(', ') || '—')}.`
+      : `<b style="color:var(--warn)">${esc(taMakine)} ${etiket.toLocaleLowerCase('tr-TR')} tadilat yapmadı.</b>`,
+    v.anlik.length ? `<span style="color:var(--warn)"><b>${v.anlik.length}</b> işte Başlat ile Bitir'e 1 dakikadan kısa arayla basılmış — süre kaydı yok.</span>` : ''
+  ]) : agYorum([
     v.isler.length ? `${etiket} ${taAtolye === 'tumu' ? 'tüm atölyelerde' : taAtolye === 'tadilat' ? 'Tadilat Atölye\'de' : 'İmalat Atölye\'de'} <b>${v.isler.length}</b> tadilat işi var (<b>${v.toplamAdet}</b> adet); <b>${v.bitenler.length}</b> tanesi bu dönemde bitti, <b>${v.devam.length}</b> tanesi yarım, <b>${v.bekleyen.length}</b> tanesi hiç başlamadı.`
       : `${etiket} bu atölyede tadilat işi yok.`,
     basladi.length ? `İşler başlamadan önce ortalama <b>${taSure(taOrt(basladi, x => x.beklemeMs))}</b> sırada bekledi; makinelerde toplam <b>${taSure(v.makineler.reduce((s, m) => s + m.netMs, 0))}</b> aktif çalışıldı.` : '',
@@ -192,7 +221,7 @@ function renderAnalizTadilatAtolye(){
 }
 async function taExcel(){
   if(!(await ensureXLSX())) return;
-  const v = taVeri(taDonem, taAtolye), dk = ms => Math.round((ms || 0) / 60000), t = ts => ts ? fmtDT(ts) : '';
+  const v = taVeri(taDonem, taAtolye, null, taMakine), dk = ms => Math.round((ms || 0) / 60000), t = ts => ts ? fmtDT(ts) : '';
   const isler = [['Parça / U kodu', 'Kısa açıklama', 'Malzeme', 'Adet', 'Atölye', 'Bölüm', 'Talep eden', 'Talep makinesi', 'Açan', 'Açılış',
     'Sıra bekleme (dk)', 'Başladı', 'Bitti', 'Tadilat süresi (dk)', 'Toplam süre (dk)', 'Makine', 'Yapan', 'Durum', 'Not']]
     .concat(v.isler.map(x => [x.t.uKodu || '', x.t.kisaAciklama || '', x.mamul || '', x.adet, x.t.atolye || 'imalat', x.t.bolum || '', x.t.talepEdenKisi || '', x.t.talepMakine || '',
@@ -202,5 +231,5 @@ async function taExcel(){
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(isler), 'Tadilat işleri');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(mak), 'Makineler');
-  XLSX.writeFile(wb, `tadilat_atolye_${taDonem}_${dateKey(Date.now())}.xlsx`);
+  XLSX.writeFile(wb, `tadilat_atolye_${taMakine ? taMakine + '_' : ''}${taDonem}_${dateKey(Date.now())}.xlsx`);
 }

@@ -2017,3 +2017,11 @@ button.mb-istek-no{border-color:var(--warn-border)}
 .ta-tablo td,.ta-tablo th{white-space:nowrap}
 .ta-tablo td:nth-child(2) .st-ad,.ta-tablo td:nth-child(2) .st-alt{max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .ta-tablo tr.ta-anlik td{background:color-mix(in srgb,var(--warn) 6%,transparent)}
+.ta-makineler{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.ta-mak{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:92px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--panel);color:var(--text);cursor:pointer;text-align:left}
+.ta-mak b{font-size:13.5px}
+.ta-mak span{font-size:11px;color:var(--success)}
+.ta-mak.bos{opacity:.6}
+.ta-mak.bos span{color:var(--text-muted)}
+.ta-mak:hover{border-color:var(--accent)}
+.ta-mak.secili{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel));opacity:1}
