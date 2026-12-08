@@ -1993,3 +1993,27 @@ button.mb-istek-no{border-color:var(--warn-border)}
 .ks-tablo td{vertical-align:middle}
 .ks-tablo input{width:100%;padding:7px 9px}
 @media (max-width:700px){.ks-tablo th:nth-child(3),.ks-tablo td:nth-child(3){display:none}.ks-bilgi{width:100%}}
+
+/* ===== Analiz → Tadilat Atölye (08.12.2026) — ui/tadilat-atolye.js ===== */
+.ta-wrap .ag-yorum{margin:0 0 12px}
+.ta-kartlar{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.ta-kart{position:relative;text-align:left;border:1px solid var(--border);border-radius:12px;background:var(--panel);padding:14px 16px;cursor:pointer;color:var(--text);box-shadow:var(--card-shadow)}
+.ta-kart:hover{border-color:var(--accent)}
+.ta-kart.acik{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--panel))}
+.ta-kart-n{font-size:24px;font-weight:700;white-space:nowrap}
+.ta-kart-l{font-size:12.5px;font-weight:600;margin-top:4px}
+.ta-kart-alt{font-size:11.5px;color:var(--text-muted);margin-top:2px}
+.ta-kart-ok{position:absolute;top:12px;right:12px;color:var(--text-muted)}
+.ta-detay{margin-top:10px}
+.ta-alt-b{font-size:13.5px;font-weight:700;margin:12px 0 8px}
+.ta-alt-b:first-child{margin-top:0}
+.ta-bas{font-size:14.5px;font-weight:700;margin-bottom:10px}
+.ta-bas .st-soluk{font-size:11.5px;font-weight:400}
+.ta-detay-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:6px}
+.ta-mini{border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:12.5px}
+.ta-mini-b{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);font-weight:600;margin-bottom:6px}
+.ta-mini-s{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+.ta-mini-s span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ta-tablo td,.ta-tablo th{white-space:nowrap}
+.ta-tablo td:nth-child(2) .st-ad,.ta-tablo td:nth-child(2) .st-alt{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.ta-tablo tr.ta-anlik td{background:color-mix(in srgb,var(--warn) 6%,transparent)}

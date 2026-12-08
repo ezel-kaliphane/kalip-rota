@@ -436,7 +436,8 @@ const ANALIZ_VIEW_DEFS = [
   { key:'kisi', label:'Kişi Bazlı' },
   { key:'operator', label:'Operatör Analizi' },
   { key:'gunluk', label:'Operatör Günlüğü' }, // 06.11.2026: kişi-gün işleri rota gibi — ui/operator-gunluk.js
-  { key:'makineBazli', label:'Makine Bazlı' }, // 25.11.2026: makine + tarih aralığı → işlenen iş emirleri, adet, süre — ui/makine-bazli.js
+  { key:'makineBazli', label:'Makine Bazlı' },
+  { key:'tadilatAtolye', label:'Tadilat Atölye' }, // 08.12.2026: yalnız adminler — tadilat makineleri, sıra bekleme, tadilat süresi — ui/tadilat-atolye.js // 25.11.2026: makine + tarih aralığı → işlenen iş emirleri, adet, süre — ui/makine-bazli.js
   { key:'saha', label:'Saha Ekranı' },
   { key:'veri', label:'Veri Kontrolü' }, // 13.10.2026: kapatılmamış kayıt, hammaddesiz iş, tutarsız miktar — ui/veri-kontrol.js
 ];
@@ -447,6 +448,7 @@ function isAnalizViewVisible(key){
   if(!session) return false;
   if(key==='maliyet' && !(typeof canSeeMaliyet==='function' && canSeeMaliyet())) return false; // Şef / Üretim Şefi görmez
   if(key==='veri' && !session.isAdmin) return false; // Veri Kontrolü yalnız adminler
+  if(key==='tadilatAtolye' && !session.isAdmin) return false; // Tadilat Atölye analizi yalnız adminler (08.12.2026)
   if(session.isSuperAdmin) return true;
   if(sefKaliteAnalizi()) return key==='kalite';
   if(!isAdminTabVisible('analiz')) return false;

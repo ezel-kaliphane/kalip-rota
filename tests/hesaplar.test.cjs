@@ -1148,3 +1148,32 @@ test('Kolay Sipariş: CANİAS kodu ara → satır ekle (Enter), adet + açıklam
     try{ assert.match(A.ctx.renderKolaySiparis(), /ks-adet-1/); } finally { A.ctx.ensureToolCatalogLoaded = eskiYukle; }
   } finally { A.ata('render', eskiRender); A.ata('ksSatirlar', []); A.ata('ksAra', ''); }
 });
+
+test('Tadilat Atölye analizi: sıra bekleme, net tadilat süresi, toplam süre, makine dakikası, Başlat–Bitir <1 dk (08.12.2026)', () => {
+  const S = require('./_uygulama.cjs');
+  const t = s => S.ts('2026-12-07 ' + s);
+  A.ata('tadilatlar', {
+    a: { atolye: 'tadilat', uKodu: 'U1', adet: '2', olusturmaTs: t('08:00'), olusturanName: 'STOK1',
+         operasyonlar: { o1: { makine: 'UT05 · Torna', operatorName: 'Mert', baslamaTs: t('09:00'), bitisTs: t('10:00'), status: 'tamamlandi', sonOperasyon: true,
+           durusLog: { d: { ts: t('09:20'), sureMs: 10 * S.DK, neden: 'Çay' } }, duruşToplamMs: 10 * S.DK } } },
+    b: { atolye: 'tadilat', uKodu: 'U2', adet: '1', olusturmaTs: t('08:30'),
+         operasyonlar: { o1: { makine: 'UT04 · Torna', baslamaTs: t('17:00'), bitisTs: t('17:00') + 1000, status: 'tamamlandi', sonOperasyon: true } } },
+    c: { atolye: 'tadilat', uKodu: 'U3', adet: '5', olusturmaTs: t('11:00') },
+    d: { atolye: 'imalat', uKodu: 'U4', adet: '1', olusturmaTs: t('09:00') }
+  });
+  const simdi = t('12:00');
+  A.calistir('nowTick = ' + simdi);
+  const a = A.ctx.taIsOzeti(A.calistir('tadilatArray()').find(x => x.id === 'a'), simdi);
+  assert.equal(a.beklemeMs, 60 * S.DK, 'açılış 08:00 → başlama 09:00');
+  assert.equal(a.islemMs, 50 * S.DK, '60 dk − 10 dk duruş');
+  assert.equal(a.toplamMs, 120 * S.DK, '08:00 → 10:00');
+  const c = A.ctx.taIsOzeti(A.calistir('tadilatArray()').find(x => x.id === 'c'), simdi);
+  assert.equal(c.basladi, false); assert.equal(c.beklemeMs, 60 * S.DK, 'başlamadı: şimdiye kadar');
+  const v = A.ctx.taVeri('bugun', 'tadilat', t('18:00'));
+  assert.equal(v.isler.length, 3, 'imalat atölye hariç');
+  assert.equal(v.anlik.length, 1, 'b: Başlat–Bitir 1 sn');
+  assert.equal(v.bekleyen.length, 1);
+  assert.equal(Math.round(v.makineler.find(m => m.makine.startsWith('UT05')).netMs / S.DK), 50);
+  assert.equal(A.ctx.taSure(26 * 36e5), '1 gün 2 sa');
+  A.ata('tadilatlar', {}); A.calistir('nowTick = Date.now()');
+});
