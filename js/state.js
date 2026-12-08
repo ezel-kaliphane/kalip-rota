@@ -226,7 +226,8 @@ function canManageBildirimAyarlari(){
   return !!(session.isAdmin && op.permBildirimYonetimi);
 }
 function toggleStockTracking(){
-  if(!canManageStock()) return;
+  /* 08.12.2026: modülü açıp kapamak yalnız SuperAdmin (Takım ve Karbür anahtarlarıyla aynı) — Şef de kapatabiliyordu */
+  if(!(session && session.isSuperAdmin)){ toast('Stok modülünü yalnız SuperAdmin açıp kapatabilir'); render(); return; }
   DB.ref('settings/stockTrackingEnabled').set(!stockEnabled());
 }
 /* ===================== RESİM/ÇİZİM BULMA (opsiyonel modül) =====================

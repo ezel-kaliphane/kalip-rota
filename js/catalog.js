@@ -413,6 +413,8 @@ const ADMIN_TAB_DEFS = [
   { key:'hammaddeStok', label:'Stok · Hammadde' },
   { key:'takimStok', label:'Stok · Takım & Sarf' },
   { key:'karbur', label:'Stok · Karbür' },
+  /* 08.12.2026, kullanıcı: "Excel yüklemeyi de koy, istediğim kişilere açıp kapatabileyim". Yazılı değil → varsayılan açık. */
+  { key:'excelYukleme', label:'Excel Yükleme' },
 ];
 function isAdminTabVisible(key){
   if(!session) return false;

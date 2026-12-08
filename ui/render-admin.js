@@ -735,8 +735,8 @@ function renderAnalizSaha(){
 function renderMalzemeStokAyarlar(){
   return `<div style="font-size:16px;font-weight:600;margin-bottom:6px">Malzeme Stoğu <span style="font-size:11.5px;font-weight:400;color:var(--text-muted)">(opsiyonel modül)</span></div>
         <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:16px;max-width:640px">Hammadde tüketimi sadece bir iş emrinin <b>ilk operasyonunda</b> sorulur — aynı iş emrinin sonraki adımlarında tekrar sorulmaz, çünkü malzeme zaten ilk kesimde tüketilmiştir.</div>
-        <label style="display:flex;align-items:center;gap:10px;background:var(--panel);border:2px solid ${stockEnabled()?'var(--success)':'var(--border)'};border-radius:10px;padding:14px 16px;margin-bottom:22px;cursor:pointer;max-width:480px">
-          <input type="checkbox" ${stockEnabled()?'checked':''} onchange="toggleStockTracking()" style="width:auto;transform:scale(1.3)">
+        <label style="display:flex;align-items:center;gap:10px;background:var(--panel);border:2px solid ${stockEnabled()?'var(--success)':'var(--border)'};border-radius:10px;padding:14px 16px;margin-bottom:22px;cursor:${session&&session.isSuperAdmin?'pointer':'not-allowed'};max-width:480px" ${session&&session.isSuperAdmin?'':'title="Modülü yalnız SuperAdmin açıp kapatabilir"'}>
+          <input type="checkbox" ${stockEnabled()?'checked':''} ${session&&session.isSuperAdmin?'':'disabled'} onchange="toggleStockTracking()" style="width:auto;transform:scale(1.3)">
           <div>
             <div style="font-size:14px;font-weight:600;color:${stockEnabled()?'var(--success)':'var(--text)'}">Malzeme Stok Takibini ${stockEnabled()?'Aktif':'Kapalı'}</div>
             <div style="font-size:11.5px;color:var(--text-muted)">Kapatırsan bu modülle ilgili hiçbir alan/ekran operatörlere görünmez, hiçbir stok işlemi yapılmaz — tek tuşla tamamen devre dışı kalır.</div>
@@ -3312,7 +3312,7 @@ function adminNavOgeleri(){
   if(stokErisimVar()) o.push({ key:'stok', label:'Stok', ikon:'box', aktif: view==='stokYonetim', tikla:"setView('stokYonetim')" });
   if(typeof ksYetki==='function' && ksYetki()) o.push({ key:'kolaySiparis', label:'Kolay Sipariş', ikon:'file', aktif: view==='kolaySiparis', tikla:'gotoKolaySiparis()' });   // 07.12.2026 — ui/kolay-siparis.js
   if(session.isAdmin){
-    o.push({ key:'excel', label:'Excel Yükleme', ikon:'upload', aktif: view==='excelYukleme', tikla:'gotoExcelYukleme()', yonetim:true });
+    if(isAdminTabVisible('excelYukleme')) o.push({ key:'excel', label:'Excel Yükleme', ikon:'upload', aktif: view==='excelYukleme', tikla:'gotoExcelYukleme()', yonetim:true });
     if(session.isSuperAdmin) o.push({ key:'operatorler', label:'Operatörler', ikon:'users', aktif: view==='operatorler', tikla:'gotoOperatorler()', yonetim:true });
     o.push({ key:'ayarlar', label:'Ayarlar', ikon:'gear', aktif: view==='adminSettings', tikla:'gotoAyarlar()', yonetim:true });
   }
@@ -3356,9 +3356,9 @@ function renderAdmin(){
   /* Stok sekmesi uc bolumlu (takim / karbur / malzeme), asagida `stokYonetim` olarak ayrica ele
      aliniyor — bu yuzden burada karsiligi yok. */
   if(view==='raporlar') view = 'analiz'; // 05.10.2026'da ayrı Raporlar sekmesi Analiz → Genel'e katıldı
-  const viewToTabKey = { report:'rapor', genelBakis:'genelBakis', matrix:'matrix', completed:'completed', isYogunlugu:'isYogunlugu', analiz:'analiz', tadilatYonetim:'tadilat' };
+  const viewToTabKey = { report:'rapor', genelBakis:'genelBakis', matrix:'matrix', completed:'completed', isYogunlugu:'isYogunlugu', analiz:'analiz', tadilatYonetim:'tadilat', excelYukleme:'excelYukleme' };
   if(viewToTabKey[view] && !isAdminTabVisible(viewToTabKey[view]) && !(view==='analiz' && sefKaliteAnalizi())){
-    const tabKeyToView = { rapor:'report', genelBakis:'genelBakis', matrix:'matrix', completed:'completed', isYogunlugu:'isYogunlugu', analiz:'analiz', tadilat:'tadilatYonetim', hammaddeStok:'stokYonetim', takimStok:'stokYonetim', karbur:'stokYonetim' };
+    const tabKeyToView = { rapor:'report', genelBakis:'genelBakis', matrix:'matrix', completed:'completed', isYogunlugu:'isYogunlugu', analiz:'analiz', tadilat:'tadilatYonetim', hammaddeStok:'stokYonetim', takimStok:'stokYonetim', karbur:'stokYonetim', excelYukleme:'excelYukleme' };
     const fallbackKey = ADMIN_TAB_DEFS.map(t=>t.key).find(k=>isAdminTabVisible(k) && (k!=='tadilat' || canCreateTadilat()) && (k!=='analiz' || !(session.isSef || session.isUretimSef)));
     view = fallbackKey ? tabKeyToView[fallbackKey] : 'report';
   }

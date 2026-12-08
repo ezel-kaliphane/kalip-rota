@@ -1202,3 +1202,23 @@ test('Stok yetkisi: Şef\'te Takım, Karbür ve "Stok · Hammadde" kapalıysa St
     assert.equal(A.ctx.stokHammaddeGor(), true, 'SuperAdmin her zaman');
   } finally { A.ata('session', eskiS); A.ata('adminTabPermissions', eskiP); }
 });
+
+test('Excel Yükleme kişi bazlı açılıp kapanır; Hammadde stok modülünü yalnız SuperAdmin açıp kapatır (08.12.2026)', () => {
+  const eskiS = A.calistir('session'), eskiP = A.calistir('adminTabPermissions'), eskiDB = A.calistir('DB'), eskiToast = A.ctx.toast, eskiR = A.calistir('render');
+  const yazilan = [];
+  try{
+    A.calistir('render = function(){}'); A.ctx.toast = () => {};
+    A.ata('DB', { ref: p => ({ set: v => { yazilan.push(p + '=' + v); return Promise.resolve(); } }) });
+    A.ata('session', { username: 'ENSAR', isAdmin: true, isSef: true });
+    A.ata('adminTabPermissions', {});
+    assert.ok(A.ctx.adminNavOgeleri().some(o => o.key === 'excel'), 'yazılı değil → açık');
+    A.ata('adminTabPermissions', { ENSAR: { excelYukleme: false } });
+    assert.ok(!A.ctx.adminNavOgeleri().some(o => o.key === 'excel'), 'kapatılınca menüde yok');
+    A.ctx.toggleStockTracking();
+    assert.equal(yazilan.length, 0, 'Şef modülü açıp kapatamaz');
+    assert.match(A.ctx.renderMalzemeStokAyarlar(), /disabled onchange="toggleStockTracking\(\)"/);
+    A.ata('session', { username: 'SA', isAdmin: true, isSuperAdmin: true });
+    A.ctx.toggleStockTracking();
+    assert.equal(yazilan.length, 1, 'SuperAdmin açıp kapatır');
+  } finally { A.ata('session', eskiS); A.ata('adminTabPermissions', eskiP); A.ata('DB', eskiDB); A.ctx.toast = eskiToast; A.ata('render', eskiR); }
+});
