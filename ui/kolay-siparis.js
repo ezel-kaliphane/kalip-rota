@@ -143,11 +143,11 @@ function renderKolaySiparis(){
         <td>${esc(s.ad || '—')}</td>
         <td><input id="ks-adet-${i}" class="mono" inputmode="decimal" placeholder="adet" value="${esc(s.adet)}" style="margin:0;${ksMiktar(s) > 0 ? '' : 'border-color:var(--warn)'}"
           oninput="ksAlan(${i}, 'adet', this.value); this.value=ksSatirlar[${i}].adet" onchange="render()" onkeydown="if(event.key==='Enter'){ event.preventDefault(); render(); ksOdak('ks-aciklama-${i}'); }"></td>
-        <td><input id="ks-aciklama-${i}" placeholder="açıklama (boşsa malzeme adı yazılır)" value="${esc(s.aciklama)}" style="margin:0"
-          oninput="ksAlan(${i}, 'aciklama', this.value)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); ksOdak('ks-ara'); }"></td>
+        <td><textarea id="ks-aciklama-${i}" class="ks-aciklama" rows="3" placeholder="açıklama (boşsa malzeme adı yazılır) — Shift+Enter: alt satır, Enter: yeni arama"
+          oninput="ksAlan(${i}, 'aciklama', this.value)" onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); ksOdak('ks-ara'); }">${esc(s.aciklama)}</textarea></td>
         <td><button class="del-btn" title="Satırı sil" onclick="ksSil(${i})">${ico('trash', 13)}</button></td>
       </tr>`).join('')}</tbody></table></div>`
     : `<div class="notice" style="--nc:var(--accent)"><div class="notice-title">Liste boş</div>
-       <div class="notice-sub">Yukarıya CANİAS kodu ya da malzeme adı yaz, listeden seç ya da <b>Enter</b>'a bas — satır eklenir. Birden çok kalem için satırların başındaki <b>kutucukları işaretle</b>, sonra <b>Seçilenleri ekle</b> (ya da Enter). Adeti yaz, Enter → açıklama, Enter → yeni arama. Bitince <b>Excel oluştur</b>.</div></div>`}
+       <div class="notice-sub">Yukarıya CANİAS kodu ya da malzeme adı yaz, listeden seç ya da <b>Enter</b>'a bas — satır eklenir. Birden çok kalem için satırların başındaki <b>kutucukları işaretle</b>, sonra <b>Seçilenleri ekle</b> (ya da Enter). Adeti yaz, Enter → açıklama (alt satır için Shift+Enter), Enter → yeni arama. Bitince <b>Excel oluştur</b>.</div></div>`}
   </div>`;
 }

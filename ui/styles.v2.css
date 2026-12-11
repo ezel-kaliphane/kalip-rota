@@ -1974,7 +1974,7 @@ button.mb-istek-no{border-color:var(--warn-border)}
 @media (max-width:600px){.mba-tarih{width:100%}.mba-tarih input[type=date]{min-width:0;flex:1}.mba-bas-gec{margin-left:0}}
 
 /* ===== Kolay Sipariş (07.12.2026) — ui/kolay-siparis.js ===== */
-.ks-wrap{max-width:1100px}
+.ks-wrap{max-width:1500px}
 .ks-ust{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
 .ks-ust .btn-primary{width:auto;padding:9px 16px;display:flex;align-items:center;gap:6px}
 .ks-bilgi{font-size:12px;color:var(--text-muted)}
@@ -1998,6 +1998,8 @@ button.mb-istek-no{border-color:var(--warn-border)}
 .ks-bekleyen .ks-alt-bar{position:static;margin:0;border:none}
 .ks-tablo td{vertical-align:middle}
 .ks-tablo input{width:100%;padding:7px 9px}
+.ks-tablo th:nth-child(5){width:46%}
+.ks-tablo .ks-aciklama{width:100%;min-height:78px;margin:0;padding:8px 10px;line-height:1.4;resize:vertical}
 @media (max-width:700px){.ks-tablo th:nth-child(3),.ks-tablo td:nth-child(3){display:none}.ks-bilgi{width:100%}}
 
 /* ===== Analiz → Tadilat Atölye (08.12.2026) — ui/tadilat-atolye.js ===== */

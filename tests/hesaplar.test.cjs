@@ -1145,7 +1145,7 @@ test('Kolay Sipariş: CANİAS kodu ara → satır ekle (Enter), adet + açıklam
     assert.equal(r[0].join('|'), 'MALZEME|ONCELIK|MIKTAR|IHTIYACTARIHI|SATINALMA|ACIKLAMA|BIRIM');
     assert.equal([r[1][0], r[1][1], r[1][2], r[1][4], r[1][5], r[1][6]].join('|'), 'KLPHM000573|2|5|180|acil|AD');
     const eskiYukle = A.ctx.ensureToolCatalogLoaded; A.ctx.ensureToolCatalogLoaded = () => {};
-    try{ assert.match(A.ctx.renderKolaySiparis(), /ks-adet-1/); } finally { A.ctx.ensureToolCatalogLoaded = eskiYukle; }
+    try{ assert.match(A.ctx.renderKolaySiparis(), /ks-adet-1/); assert.match(A.ctx.renderKolaySiparis(), /<textarea id="ks-aciklama-0"/, 'açıklama çok satırlı (Shift+Enter)'); } finally { A.ctx.ensureToolCatalogLoaded = eskiYukle; }
   } finally { A.ata('render', eskiRender); A.ata('ksSatirlar', []); A.ata('ksAra', ''); }
 });
 
