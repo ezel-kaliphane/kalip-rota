@@ -1990,6 +1990,12 @@ button.mb-istek-no{border-color:var(--warn-border)}
 .ks-sonuc-satir small{color:var(--text-subtle);flex:none;font-size:11px}
 .ks-sonuc-satir:hover,.ks-sonuc-satir.secili{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .ks-bos{padding:10px 12px;font-size:12.5px;color:var(--text-muted)}
+.ks-tik{display:flex;align-items:center;flex:none;align-self:center;padding:2px 4px;margin:-2px 0;cursor:pointer}
+.ks-tik input{margin:0;width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+.ks-alt-bar{position:sticky;bottom:-4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px -4px -4px;padding:8px 10px;background:var(--panel);border-top:1px solid var(--border);border-radius:0 0 10px 10px}
+.ks-alt-say{flex:1;font-size:12px;color:var(--text-muted)}
+.ks-bekleyen{margin:-6px 0 14px;border:1px solid var(--border);border-radius:10px;background:var(--panel)}
+.ks-bekleyen .ks-alt-bar{position:static;margin:0;border:none}
 .ks-tablo td{vertical-align:middle}
 .ks-tablo input{width:100%;padding:7px 9px}
 @media (max-width:700px){.ks-tablo th:nth-child(3),.ks-tablo td:nth-child(3){display:none}.ks-bilgi{width:100%}}

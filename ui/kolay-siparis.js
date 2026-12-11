@@ -10,6 +10,7 @@
 const KS_SABIT = { oncelik: 2, satinalma: 180, birim: 'AD' };
 const KS_ANAHTAR = 'kolay_siparis_taslak';
 let ksAra = '', ksSecili = 0;
+let ksIsaret = {};   // 11.12.2026: sonuç listesinde tiklenen, henüz listeye eklenmemiş kodlar { kod: ad } — aramalar arasında korunur
 let ksSatirlar = (() => { try{ const v = JSON.parse(localStorage.getItem(KS_ANAHTAR) || '[]'); return Array.isArray(v) ? v : []; }catch(e){ return []; } })();
 function ksKaydet(){ try{ localStorage.setItem(KS_ANAHTAR, JSON.stringify(ksSatirlar)); }catch(e){} }
 function ksYetki(){ return !!(session && session.isAdmin) && (typeof stokErisimVar !== 'function' || stokErisimVar()); }   // 08.12.2026: Stok'u göremeyen Kolay Sipariş'i de görmez
@@ -31,7 +32,7 @@ function ksSonuclar(q){
   const qn = trNorm(String(q).trim());
   return ksKatalog().filter(x => stokAramaUyar(kel, x.kod + ' ' + x.ad))
     .sort((a, b) => (trNorm(b.kod).startsWith(qn) ? 1 : 0) - (trNorm(a.kod).startsWith(qn) ? 1 : 0) || a.kod.localeCompare(b.kod, 'tr', { numeric: true }))
-    .slice(0, 12);
+    .slice(0, 40);
 }
 function ksKodGibiMi(q){ return /^[A-Z]{1,6}\d{4,}$/i.test(String(q || '').trim()); }
 function ksEkle(kod, ad){
@@ -42,6 +43,31 @@ function ksEkle(kod, ad){
   ksKaydet(); ksAra = ''; ksSecili = 0; render();
   ksOdak('ks-adet-' + (ksSatirlar.length - 1));
 }
+/* Çoklu seçim (11.12.2026, kullanıcı isteği): sonuç satırındaki kutucuk işaretlenir, liste açık kalır;
+   "Seçilenleri ekle" hepsini tek seferde listeye yazar (zaten listede olanlar atlanır). */
+function ksListedeMi(kod){ return ksSatirlar.some(s => s.kod === kod); }
+function ksIsaretle(kod, ad){
+  kod = String(kod || '').trim().toUpperCase(); if(!kod || ksListedeMi(kod)) return;
+  if(Object.prototype.hasOwnProperty.call(ksIsaret, kod)) delete ksIsaret[kod]; else ksIsaret[kod] = ad || '';
+  render(); ksOdak('ks-ara');
+}
+function ksTumunuIsaretle(){
+  const gorunen = ksSonuclar(ksAra).filter(x => !ksListedeMi(x.kod));
+  const hepsi = gorunen.length > 0 && gorunen.every(x => Object.prototype.hasOwnProperty.call(ksIsaret, x.kod));
+  gorunen.forEach(x => { if(hepsi) delete ksIsaret[x.kod]; else ksIsaret[x.kod] = x.ad; });
+  render(); ksOdak('ks-ara');
+}
+function ksIsaretTemizle(){ ksIsaret = {}; render(); ksOdak('ks-ara'); }
+function ksTopluEkle(){
+  const yeni = Object.entries(ksIsaret).filter(([kod]) => !ksListedeMi(kod));
+  ksIsaret = {};
+  if(!yeni.length){ render(); return; }
+  const ilk = ksSatirlar.length;
+  yeni.forEach(([kod, ad]) => ksSatirlar.push({ kod, ad: ad || '', adet: '', aciklama: '' }));
+  ksKaydet(); ksAra = ''; ksSecili = 0; render();
+  toast(yeni.length + ' kod listeye eklendi — adetleri yazın');
+  ksOdak('ks-adet-' + ilk);
+}
 function ksOdak(id){ setTimeout(() => { const el = document.getElementById(id); if(el){ el.focus(); if(el.select) el.select(); } }, 30); }
 function ksAraYaz(v){ ksAra = v; ksSecili = 0; render(); }
 function ksAraTus(ev){
@@ -51,6 +77,7 @@ function ksAraTus(ev){
   else if(ev.key === 'Escape'){ ksAra = ''; render(); }
   else if(ev.key === 'Enter'){
     ev.preventDefault();
+    if(Object.keys(ksIsaret).length){ ksTopluEkle(); return; }   // tiklenenler varsa Enter hepsini ekler
     const x = l[Math.min(ksSecili, l.length - 1)];
     if(x) ksEkle(x.kod, x.ad);
     else if(ksKodGibiMi(ksAra)) ksEkle(ksAra, '');
@@ -80,11 +107,23 @@ function renderKolaySiparis(){
   const sonuc = ksSonuclar(ksAra), q = String(ksAra).trim();
   const n = ksSatirlar.filter(s => ksMiktar(s) > 0).length;
   const dosyaSec = typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function';
-  const liste = q ? `<div class="ks-sonuc" role="listbox">
-      ${sonuc.map((x, i) => `<button type="button" role="option" aria-selected="${i === ksSecili}" class="ks-sonuc-satir ${i === ksSecili ? 'secili' : ''}" onmousedown="event.preventDefault()" onclick="ksEkle('${escJs(x.kod)}','${escJs(x.ad)}')">
-          <b class="mono">${esc(x.kod)}</b><span>${esc(x.ad || '—')}</span><small>${esc(x.kaynak)}</small></button>`).join('')}
-      ${!sonuc.length ? `<div class="ks-bos">${ksKodGibiMi(q) ? `Listede yok — Enter'a basınca <b class="mono">${esc(q.toUpperCase())}</b> olduğu gibi eklenir` : 'Eşleşen CANİAS kodu yok'}</div>` : ''}
+  const nIsaret = Object.keys(ksIsaret).length;
+  const gorunen = sonuc.filter(x => !ksListedeMi(x.kod));
+  const hepsiIsaretli = gorunen.length > 0 && gorunen.every(x => Object.prototype.hasOwnProperty.call(ksIsaret, x.kod));
+  const altBar = nIsaret || gorunen.length > 1 ? `<div class="ks-alt-bar" onmousedown="event.preventDefault()">
+      ${gorunen.length > 1 ? `<button type="button" class="btn-ghost mb-mini" onclick="ksTumunuIsaretle()">${hepsiIsaretli ? 'Görünenlerin işaretini kaldır' : `Görünen ${gorunen.length} kodu işaretle`}</button>` : ''}
+      <span class="ks-alt-say">${nIsaret ? `${nIsaret} kod seçili` : ''}</span>
+      ${nIsaret ? `<button type="button" class="btn-ghost mb-mini" onclick="ksIsaretTemizle()">Seçimi temizle</button>
+      <button type="button" class="btn-primary mb-mini" style="width:auto" onclick="ksTopluEkle()">Seçilenleri ekle (${nIsaret})</button>` : ''}
     </div>` : '';
+  const liste = q ? `<div class="ks-sonuc" role="listbox">
+      ${sonuc.map((x, i) => { const listede = ksListedeMi(x.kod), isaretli = Object.prototype.hasOwnProperty.call(ksIsaret, x.kod);
+        return `<div role="option" aria-selected="${i === ksSecili}" class="ks-sonuc-satir ${i === ksSecili ? 'secili' : ''}" onmousedown="event.preventDefault()" onclick="ksEkle('${escJs(x.kod)}','${escJs(x.ad)}')">
+          <label class="ks-tik" title="${listede ? 'Zaten listede' : 'Çoklu sipariş için işaretle'}" onclick="event.stopPropagation()"><input type="checkbox" ${isaretli || listede ? 'checked' : ''} ${listede ? 'disabled' : ''} onchange="ksIsaretle('${escJs(x.kod)}','${escJs(x.ad)}')"></label>
+          <b class="mono">${esc(x.kod)}</b><span>${esc(x.ad || '—')}</span><small>${listede ? 'listede · ' : ''}${esc(x.kaynak)}</small></div>`; }).join('')}
+      ${!sonuc.length ? `<div class="ks-bos">${ksKodGibiMi(q) ? `Listede yok — Enter'a basınca <b class="mono">${esc(q.toUpperCase())}</b> olduğu gibi eklenir` : 'Eşleşen CANİAS kodu yok'}</div>` : ''}
+      ${altBar}
+    </div>` : (nIsaret ? `<div class="ks-bekleyen">${altBar}</div>` : '');
   return `<div class="settings-wrap ks-wrap">
     <div class="ks-ust">
       <button class="btn-primary" ${n ? '' : 'disabled'} title="Adet girilmiş satırlar CANIAS yükleme şablonuna yazılır" onclick="ksExcelOlustur(false)">${ico('file', 14)} Excel oluştur${n ? ` (${n})` : ''}</button>
@@ -109,6 +148,6 @@ function renderKolaySiparis(){
         <td><button class="del-btn" title="Satırı sil" onclick="ksSil(${i})">${ico('trash', 13)}</button></td>
       </tr>`).join('')}</tbody></table></div>`
     : `<div class="notice" style="--nc:var(--accent)"><div class="notice-title">Liste boş</div>
-       <div class="notice-sub">Yukarıya CANİAS kodu ya da malzeme adı yaz, listeden seç ya da <b>Enter</b>'a bas — satır eklenir. Adeti yaz, Enter → açıklama, Enter → yeni arama. Bitince <b>Excel oluştur</b>.</div></div>`}
+       <div class="notice-sub">Yukarıya CANİAS kodu ya da malzeme adı yaz, listeden seç ya da <b>Enter</b>'a bas — satır eklenir. Birden çok kalem için satırların başındaki <b>kutucukları işaretle</b>, sonra <b>Seçilenleri ekle</b> (ya da Enter). Adeti yaz, Enter → açıklama, Enter → yeni arama. Bitince <b>Excel oluştur</b>.</div></div>`}
   </div>`;
 }

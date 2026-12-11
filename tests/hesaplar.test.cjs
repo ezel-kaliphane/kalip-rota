@@ -1149,6 +1149,30 @@ test('Kolay Sipariş: CANİAS kodu ara → satır ekle (Enter), adet + açıklam
   } finally { A.ata('render', eskiRender); A.ata('ksSatirlar', []); A.ata('ksAra', ''); }
 });
 
+test('Kolay Sipariş: sonuç satırlarını tikleyip tek seferde ekle — listedekiler atlanır, tik aramalar arasında korunur (11.12.2026)', () => {
+  const eskiRender = A.calistir('render'); A.ata('render', function(){});
+  A.ata('stockItems', {});
+  A.ata('toolCatalog', { a: { ad: 'Ø6 KARBUR KILAVUZ', canias: 'KLPHKKLVZ001' }, b: { ad: 'Ø8 KARBUR KILAVUZ', canias: 'KLPHKKLVZ002' }, c: { ad: 'TNMG 160404', canias: 'U0000001' } });
+  A.ata('ksSatirlar', [{ kod: 'KLPHKKLVZ002', ad: 'Ø8 KARBUR KILAVUZ', adet: '3', aciklama: '' }]); A.ata('ksIsaret', {}); A.ata('ksAra', 'karb');
+  A.ata('session', { username: 'SA', isSuperAdmin: true, isAdmin: true });
+  const eskiYukle = A.ctx.ensureToolCatalogLoaded; A.ctx.ensureToolCatalogLoaded = () => {};
+  try{
+    A.ctx.ksIsaretle('KLPHKKLVZ002', 'x');   // zaten listede → işaretlenmez
+    assert.equal(A.calistir('Object.keys(ksIsaret).length'), 0);
+    A.ctx.ksIsaretle('KLPHKKLVZ001', 'Ø6 KARBUR KILAVUZ');
+    A.ata('ksAra', 'tnmg'); A.ctx.ksIsaretle('U0000001', 'TNMG 160404');   // başka aramada da işaretli kalır
+    assert.equal(A.calistir('Object.keys(ksIsaret).join()'), 'KLPHKKLVZ001,U0000001');
+    assert.match(A.ctx.renderKolaySiparis(), /Seçilenleri ekle \(2\)/);
+    A.ata('ksAra', 'karb'); A.ctx.ksTumunuIsaretle();   // görünenlerin hepsi işaretli → kaldır
+    assert.equal(A.calistir('Object.keys(ksIsaret).join()'), 'U0000001');
+    A.ata('ksAra', 'karb'); A.ctx.ksIsaretle('KLPHKKLVZ001', 'Ø6 KARBUR KILAVUZ');
+    A.ctx.ksAraTus({ key: 'Enter', preventDefault(){} });   // tikli varken Enter hepsini ekler
+    assert.equal(A.calistir('ksSatirlar.map(s => s.kod).join()'), 'KLPHKKLVZ002,U0000001,KLPHKKLVZ001');
+    assert.equal(A.calistir('Object.keys(ksIsaret).length'), 0);
+    assert.equal(A.calistir('ksSatirlar[2].ad'), 'Ø6 KARBUR KILAVUZ');
+  } finally { A.ctx.ensureToolCatalogLoaded = eskiYukle; A.ata('render', eskiRender); A.ata('ksSatirlar', []); A.ata('ksAra', ''); A.ata('ksIsaret', {}); }
+});
+
 test('Tadilat Atölye analizi: sıra bekleme, net tadilat süresi, toplam süre, makine dakikası, Başlat–Bitir <1 dk (08.12.2026)', () => {
   const S = require('./_uygulama.cjs');
   const t = s => S.ts('2026-12-07 ' + s);
