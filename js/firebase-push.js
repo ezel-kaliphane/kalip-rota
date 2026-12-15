@@ -476,7 +476,7 @@ function doLogout(){
 let tadilatForceBekleyen = false; // "Tadilat duruşu" ile duraklattıktan hemen sonra bekleyen listeyi göstermeye zorlar
 function setView(v){
   if(tadilatForceBekleyen && v!=='tadilat'){ toast('Lütfen gireceğiniz tadilat işini seçin ya da iptal edin'); return; }
-  view=v; if(v==='new') newStep=1; if(v!=='tadilat') tadilatForceBekleyen=false; render();
+  view=v; if(v==='new') newStep=1; if(v!=='tadilat'){ tadilatForceBekleyen=false; tadilatYeniAl=false; } render();
 }
 function resolvedTheme(){
   if(theme!=='system') return theme==='light' ? 'light' : 'dark';

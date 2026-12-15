@@ -47,11 +47,23 @@ function renderOperator(){
        kalıp basılamıyordu (19.10.2026, operatör bildirdi; 360×640'ta yeniden üretildi) */
     body = `<div class="body-pad">${renderToolStokOperator()}</div>`;
   } else if(view==='tadilat'){
-    const sess = tadilatForceBekleyen ? null : myActiveTadilatSession();
+    const sess = (tadilatForceBekleyen || tadilatYeniAl) ? null : myActiveTadilatSession();
+    /* Çoklu iş izni olanlar: açık tadilatlar arasında geçiş şeridi + "Başka tadilat al" (15.12.2026) */
+    const cokluSerit = (cur) => {
+      if(!tadilatCokluMu()) return '';
+      const acik = myAllTadilatSessions(), bek = tadilatBekleyenlerCombined(session.username).length;
+      return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 16px 0">
+        ${acik.map(({tadilat:st, operasyon:so})=>{
+          const secili = cur && so.id===cur.id, dur = so.status==='duruş';
+          return `<button class="chip ${secili?'active':''}" onclick="tadilatSec('${so.id}')" title="${esc(st.uKodu)} · ${esc(so.makine||'')}"><span class="matrix-dot" style="display:inline-block;width:8px;height:8px;margin-right:6px;background:${dur?'var(--warn)':'var(--success)'}"></span>${esc(String(so.makine||'—').split(' · ')[0])} · ${esc(st.uKodu)}</button>`;
+        }).join('')}
+        ${cur ? `<button class="btn-ghost" style="padding:6px 12px;font-size:12px" onclick="tadilatYeniAlAc()">${ico('plus',13)} Başka tadilat al${bek?` (${bek})`:''}</button>` : ''}
+      </div>`;
+    };
     if(sess && sess.operasyon.status==='duruş'){
       const { tadilat: mine, operasyon: op } = sess;
       const isTadDurus = isTadilatReason(op.duruşNedeni);
-      body = `<div class="lock-screen" style="padding-top:40px">
+      body = cokluSerit(op) + `<div class="lock-screen" style="padding-top:40px">
         <div class="lock-label" style="color:var(--warn)">TADİLAT — DURAKLATILDI</div>
         <div class="lock-id">${esc(mine.uKodu)}</div>
         <div class="lock-machine">${esc(op.makine||'—')}</div>
@@ -67,12 +79,12 @@ function renderOperator(){
       const { tadilat: mine, operasyon: op } = sess;
       const opsGecmis = tadilatOperasyonlarArray(mine).filter(o=>o.id!==op.id);
       if(tadilatDurusPickerOpen){
-        body = `<div class="lock-screen" style="padding-top:40px">
+        body = cokluSerit(op) + `<div class="lock-screen" style="padding-top:40px">
           <div class="lock-label">TADİLATI DURAKLAT</div>
           <div class="lock-id" style="font-size:22px">${esc(mine.uKodu)}</div>
         </div>${renderDurusModal()}`;
       } else {
-        body = `<div class="lock-screen" style="padding-top:40px">
+        body = cokluSerit(op) + `<div class="lock-screen" style="padding-top:40px">
           <div class="lock-label">TADİLAT — AKTİF</div>
           <div class="lock-id">${esc(mine.uKodu)}</div>
           ${resimBulEnabled() ? `<button class="btn-ghost" style="margin-top:4px;padding:6px 14px;font-size:11.5px" onclick="resimBul('${escJs(mine.uKodu)}')">${ico('camera',14)} Resim/Çizim Bul</button>` : ''}
@@ -125,6 +137,10 @@ function renderOperator(){
         <datalist id="tadilat-makine-options">${getAllowedMachines().map(m=>`<option value="${esc(m)}">`).join('')}</datalist>
         <div style="font-size:14px;font-weight:600;margin-bottom:4px">Bekleyen Tadilat İşleri</div>
         <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:16px">Bir işi alırsan üzerinde çalışmaya başlarsın. İşi bitirirken tamamen mi bitti yoksa devamı mı var, orada seçersin.</div>
+        ${tadilatYeniAl && !tadilatForceBekleyen ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--tadilat-med);border:2px solid var(--tadilat-info);border-radius:12px;padding:14px 16px;margin-bottom:16px">
+          <div style="font-size:13.5px;font-weight:700;color:var(--tadilat-info)">${ico('wrench',14)} Açık tadilatların çalışmaya devam ediyor — yeni alacağın tadilatı seç.</div>
+          <button class="btn-ghost" style="white-space:nowrap" onclick="tadilatYeniAlKapat()">${ico('x',14)} Vazgeç, geri dön</button>
+        </div>` : ''}
         ${tadilatForceBekleyen ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--tadilat-med);border:2px solid var(--tadilat-info);border-radius:12px;padding:14px 16px;margin-bottom:16px">
           <div style="font-size:13.5px;font-weight:700;color:var(--tadilat-info)">${ico('wrench',14)} Tadilat duraklatıldı — devam edeceğin işi seç.</div>
           <button class="btn-ghost" style="white-space:nowrap" onclick="cancelTadilatInterrupt()">${ico('x',14)} İptal, geri dön</button>
@@ -508,7 +524,7 @@ function renderOperator(){
     if(groups.length===0 && myTadilatSessions.length===0) body += `<div class="empty-state">Henüz aktif işlem yok.<br><span style="font-size:12px">"+ Yeni Kayıt" ile bir makine başlat.</span></div>`;
     myTadilatSessions.forEach(({tadilat: mt, operasyon: mop})=>{
       const isPaused = mop.status==='duruş';
-      body += `<div class="card" style="cursor:pointer;border-color:${isPaused?'var(--warn)':'var(--tadilat-info)'};border-left:4px solid ${isPaused?'var(--warn)':'var(--tadilat-info)'}" onclick="setView('tadilat')">
+      body += `<div class="card" style="cursor:pointer;border-color:${isPaused?'var(--warn)':'var(--tadilat-info)'};border-left:4px solid ${isPaused?'var(--warn)':'var(--tadilat-info)'}" onclick="tadilatSeciliOpId='${mop.id}'; tadilatYeniAl=false; setView('tadilat')">
         <div class="card-header"><span class="card-id" style="color:${isPaused?'var(--warn)':'var(--tadilat-info)'}">${ico('wrench',14)} ${esc(mt.uKodu)}</span><span class="matrix-dot" style="background:${isPaused?'var(--warn)':'var(--tadilat-info)'}"></span></div>
         <div class="op-top" style="margin-bottom:6px"><span class="op-code">${esc(mop.makine||'—')}</span></div>
         <div class="op-foot">${isPaused ? (mop.duruşTs ? `${live(()=> fmtElapsed(nowTick-mop.duruşTs))} duruşta · "${esc(mop.duruşNedeni)}"` : `seçim yapılıyor · "${esc(mop.duruşNedeni)}"`) : `${live(()=> fmtElapsed(tadilatOpDurationBreakdown(mop).netMs))} çalışıyor · Tadilat${mt.adet?` · Adet: ${esc(mt.adet)}`:''}`}</div>

@@ -985,6 +985,35 @@ test('tadilatta kısmi aktar: 2 adetten 1i sıradaki operasyona; iki operasyon a
   A.ata('tadilatlar', {});
 });
 
+test('Tadilat: çoklu iş izni olan operatör A makinesinde tadilat açıkken B için de tadilat alır; ekran seçilene geçer (15.12.2026)', async () => {
+  const C = A.ctx, eskiDB = A.calistir('DB'), eskiRender = A.calistir('render'); A.ata('render', function(){});
+  const yazilan = {};
+  A.ata('DB', { ref: yol => ({ set: v => { yazilan[yol] = v; return Promise.resolve(); }, update: () => Promise.resolve(), on: () => {}, remove: () => Promise.resolve(), push: () => ({ key: 'k' }) }) });
+  A.ata('session', { username: 'AHMET', displayName: 'Ahmet Işık' });
+  A.calistir("STATE.operators = { AHMET: { multiJob: true }, TEK: {} }");
+  A.ata('tadilatlar', {
+    T1: { uKodu: 'U1', adet: '1', atolye: 'imalat', operasyonlar: { a: { operatorUsername: 'AHMET', makine: 'UT01 · Torna', status: 'devam', baslamaTs: 1 } } },
+    T2: { uKodu: 'U2', adet: '1', atolye: 'imalat' }
+  });
+  A.ata('tadilatSeciliOpId', null); A.ata('tadilatYeniAl', false);
+  try{
+    assert.equal(C.tadilatCokluMu(), true);
+    assert.equal(C.myActiveTadilatSession().operasyon.id, 'a');
+    C.tadilatYeniAlAc(); assert.equal(A.calistir('tadilatYeniAl'), true, 'çoklu izinli: açık iş varken bekleyen liste açılır');
+    C.tadilatAl('T2', 'UT02 · Torna'); await new Promise(r => setTimeout(r, 0));
+    const yol = Object.keys(yazilan).find(k => /^tadilatlar\/T2\/operasyonlar\//.test(k));
+    assert.ok(yol, 'T2 için yeni operasyon yazıldı'); assert.equal(yazilan[yol].makine, 'UT02 · Torna'); assert.equal(yazilan[yol].kaynakTadilatRef, null, 'A duraklatılmadı → zincir değil');
+    const yeniId = yol.split('/').pop();
+    assert.equal(A.calistir('tadilatYeniAl'), false); assert.equal(A.calistir('tadilatSeciliOpId'), yeniId);
+    A.ata('tadilatlar', { ...A.calistir('tadilatlar'), T2: { ...A.calistir('tadilatlar').T2, operasyonlar: { [yeniId]: { ...yazilan[yol] } } } });   // önbellek nesne değişince yenilenir
+    assert.equal(C.myActiveTadilatSession().operasyon.id, yeniId, 'ekran yeni alınan B işine geçer');
+    assert.equal(C.myAllTadilatSessions().length, 2, 'A ve B birlikte açık');
+    C.tadilatSec('a'); assert.equal(C.myActiveTadilatSession().operasyon.id, 'a', 'şeritten A seçilince A ekranı');
+    A.calistir("session = { username: 'TEK', displayName: 'Tek' }"); C.tadilatYeniAlAc();
+    assert.equal(A.calistir('tadilatYeniAl'), false, 'çoklu izni olmayan için liste açılmaz (eski davranış)');
+  } finally { A.ata('DB', eskiDB); A.ata('render', eskiRender); A.ata('tadilatlar', {}); A.ata('tadilatSeciliOpId', null); A.ata('tadilatYeniAl', false); }
+});
+
 test('BAŞLAT: Malzeme Cinsi / Çap-Boy kutuları ekranda yokken de iş başlar (25.11.2026 canlı hatası)', () => {
   const eskiDB = A.calistir('DB'), eskiE = A.calistir('STATE.entries');
   const yaz = [];

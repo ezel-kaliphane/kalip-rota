@@ -189,7 +189,19 @@ function tadilatBekleyenlerCombined(code){
   atolyeler.forEach(a=>{ tadilatBekleyenler(a).forEach(t=>{ if(!seen.has(t.id)){ seen.add(t.id); out.push(t); } }); });
   return out;
 }
+/* Çoklu iş izni olan operatör (ör. birden çok makineye bakan usta) aynı anda birden fazla tadilat açabilir (15.12.2026,
+   kullanıcı isteği: "A makinesinin sayacı çalışırken B için yeni tadilat başlatamıyor"). Tadilat sekmesi hangisini
+   gösterecek: tadilatSeciliOpId. tadilatYeniAl: açık işi bırakmadan bekleyen listeyi aç ("Başka tadilat al"). */
+let tadilatSeciliOpId = null, tadilatYeniAl = false;
+function tadilatCokluMu(){ return !!(session && (STATE.operators[session.username]||{}).multiJob); }
+function tadilatSec(opId){ tadilatSeciliOpId = opId; tadilatYeniAl = false; tadilatDurusPickerOpen = false; render(); }
+function tadilatYeniAlAc(){ if(!tadilatCokluMu()) return; tadilatYeniAl = true; render(); }
+function tadilatYeniAlKapat(){ tadilatYeniAl = false; render(); }
 function myActiveTadilatSession(){
+  if(tadilatSeciliOpId){
+    const sec = myAllTadilatSessions().find(x => x.operasyon.id===tadilatSeciliOpId);
+    if(sec) return sec;
+  }
   let paused = null;
   for(const t of tadilatArray()){
     const op = tadilatOperasyonlarArray(t).find(o=>o.status!=='tamamlandi' && o.operatorUsername===session.username);
@@ -483,6 +495,7 @@ function tadilatAl(tadilatId, makine){
     activeTadilatOpId = opId;
     tadilatMakineSecimId = null;
     tadilatForceBekleyen = false;
+    tadilatYeniAl = false; tadilatSeciliOpId = opId;   // yeni alınan iş ekrana gelir; öncekiler şeritten seçilir
     if(opAdet < tadilatToplamAdet(t)) bigToast(`${opAdet} adetle başladın — talebin diğer ${tadilatToplamAdet(t) - opAdet} adedi başka operasyonda.`);
     render();
   }).catch(err=>{ console.error(err); toast('Tadilat alınamadı: '+(err&&err.message||'hata')); });
