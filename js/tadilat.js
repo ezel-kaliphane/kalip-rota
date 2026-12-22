@@ -391,7 +391,7 @@ function carryGunSonuToOtherPausedTadilatOps(username, excludeKey){
   tadilatArray().forEach(t=>{
     tadilatOperasyonlarArray(t).forEach(op=>{
       const key = t.id+'_'+op.id;
-      if(op.operatorUsername!==username || op.status!=='duruş' || key===excludeKey || op.duruşNedeni===GUN_SONU_REASON) return;
+      if(op.operatorUsername!==username || op.status!=='duruş' || key===excludeKey || isVerimlilikDisiDurus(op.duruşNedeni)) return;
       const extra = op.duruşTs ? Math.max(0, now - op.duruşTs) : 0;
       const duruşToplamMs = (op.duruşToplamMs||0) + extra;
       const durusLog = appendDurusLog(op.durusLog, op.duruşNedeni, extra, op.duruşTs);
@@ -411,7 +411,9 @@ function wakeOtherGunSonuTadilatOps(username, excludeKey){
     tadilatOperasyonlarArray(t).forEach(op=>{
       const key = t.id+'_'+op.id;
       if(op.operatorUsername!==username || op.status!=='duruş' || key===excludeKey || op.duruşNedeni!==GUN_SONU_REASON || !op.gunSonuOncesiNeden) return;
-      tadilatOpUpdate(t, op, op.id, { duruşNedeni: op.gunSonuOncesiNeden, duruşTs: now, gunSonuOncesiNeden: null });
+      const extra = op.duruşTs ? Math.max(0, now - op.duruşTs) : 0;   // bkz. wakeOtherGunSonuEntries (22.12.2026)
+      tadilatOpUpdate(t, op, op.id, { duruşNedeni: op.gunSonuOncesiNeden, duruşTs: now, gunSonuOncesiNeden: null,
+        excludedMs: (op.excludedMs||0) + extra, excludedLog: appendDurusLog(op.excludedLog, GUN_SONU_REASON, extra, op.duruşTs) });
     });
   });
 }
@@ -438,7 +440,7 @@ function devamEtTadilatDurus(){
   // "Devam Ettir"e basılırsa, o karar süresi de geçiş süresine (duruşa değil) ekleniyor.
   const gecisEk = (!op.duruşTs && op.gecisBaslangic) ? Math.max(0, Date.now()-op.gecisBaslangic) : 0;
   const gecisSureToplamMs = (op.gecisSureToplamMs||0) + gecisEk;
-  tadilatOpUpdate(t, op, op.id, { status:'devam', duruşNedeni:null, duruşTs:null, gecisBaslangic:null, duruşToplamMs, excludedMs, gecisSureToplamMs, durusLog, excludedLog }).then(()=>{
+  tadilatOpUpdate(t, op, op.id, { status:'devam', duruşNedeni:null, duruşTs:null, gunSonuOncesiNeden:null, gecisBaslangic:null, duruşToplamMs, excludedMs, gecisSureToplamMs, durusLog, excludedLog }).then(()=>{
     // DÜZELTME: Buradaki mesaj eskiden duraklatma mesajının aynısıydı ("Duruş kaydedildi") —
     // operatör yanlışlıkla tekrar duraklattığını sanabiliyordu. Ayrıca .catch yoktu: yazma
     // reddedilirse hiçbir uyarı çıkmadan operasyon duruşta kalıyordu.
@@ -545,7 +547,7 @@ function tadilatBitir(tadilatId, opId, sonOperasyon){
         const excludedMs = (src.excludedMs||0) + (isGunSonuSrc?extra:0);
         const durusLog = !isGunSonuSrc ? appendDurusLog(src.durusLog, src.duruşNedeni, extra, src.duruşTs) : (src.durusLog||null);
         const excludedLog = isGunSonuSrc ? appendDurusLog(src.excludedLog, src.duruşNedeni, extra, src.duruşTs) : (src.excludedLog||null);
-        DB.ref('entries/'+op.kaynakEntryId).update({ duruşNedeni: TADILAT_SONRASI_REASON, duruşTs: Date.now(), duruşToplamMs, excludedMs, durusLog, excludedLog });
+        DB.ref('entries/'+op.kaynakEntryId).update({ duruşNedeni: TADILAT_SONRASI_REASON, duruşTs: Date.now(), gunSonuOncesiNeden: null, duruşToplamMs, excludedMs, durusLog, excludedLog });
         kaynakVarMi = true;
       }
     }

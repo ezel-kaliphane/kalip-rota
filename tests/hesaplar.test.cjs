@@ -1275,3 +1275,57 @@ test('Excel Yükleme kişi bazlı açılıp kapanır; Hammadde stok modülünü 
     assert.equal(yazilan.length, 1, 'SuperAdmin açıp kapatır');
   } finally { A.ata('session', eskiS); A.ata('adminTabPermissions', eskiP); A.ata('DB', eskiDB); A.ctx.toast = eskiToast; A.ata('render', eskiR); }
 });
+
+test('Gün Sonu: bekleyen diğer iş/tadilat sabah uyanınca gece çalışma sayılmaz; doğrudan Gün Sonu verilen iş uyandırılmaz (22.12.2026)', async () => {
+  const eski = { S: A.calistir('session'), DB: A.calistir('DB'), T: A.ctx.toast, R: A.calistir('render'), E: A.calistir('STATE.entries'), TD: A.calistir('tadilatlar'), D: A.calistir('Date').now };
+  const GS = A.calistir('GUN_SONU_REASON'), FARKLI = 'Farklı İş Emrine Geçiş';
+  let kayit, tad, simdi;
+  const saat = s => { simdi = ts(s); A.ata('nowTick', simdi); };
+  const yaz = (yol, u) => {
+    const p = yol.split('/');
+    if(p[0] === 'entries') kayit = { ...kayit, [p[1]]: { ...kayit[p[1]], ...u } };
+    else { const o = tad[p[1]]; tad = { ...tad, [p[1]]: { ...o, operasyonlar: { ...o.operasyonlar, [p[3]]: { ...o.operasyonlar[p[3]], ...u } } } }; }
+    A.ata('STATE.entries', kayit); A.ata('tadilatlar', tad); return Promise.resolve();
+  };
+  try{
+    A.calistir('render = function(){}'); A.ctx.toast = () => {}; A.calistir('Date').now = () => simdi;
+    A.ata('session', { username: 'OP1', displayName: 'Op Bir' });
+    A.ata('DB', { ref: yol => ({ update: u => yaz(yol, u), set: () => Promise.resolve(), remove: () => Promise.resolve() }) });
+    const bas = ts('2026-10-05 16:00'), ortak = { operatorUsername: 'OP1', adet: '1' };
+    kayit = {
+      a: { ...ortak, makine: 'UT04 · Torna', isEmriNo: 'U1', status: 'devam', startTs: bas },
+      b: { ...ortak, makine: 'UT05 · Torna', isEmriNo: 'U2', status: 'duruş', startTs: bas - SA, duruşNedeni: FARKLI, duruşTs: bas } };
+    tad = { t1: { uKodu: 'U3', adet: '1', operasyonlar: { o1: { ...ortak, makine: 'UF01 · Freze', status: 'duruş', baslamaTs: bas - SA, duruşNedeni: FARKLI, duruşTs: bas } } } };
+    A.ata('STATE.entries', kayit); A.ata('tadilatlar', tad);
+    const gunSonu = id => { A.ata('durusReasonSel', GS); A.ctx.confirmDurus(id); };
+    const br = id => A.ctx.entryDurationBreakdown(kayit[id]);
+
+    saat('2026-10-05 17:30'); gunSonu('a');
+    saat('2026-10-06 08:00'); A.ctx.devamEt('a');
+    assert.equal(br('a').netMs, 1.5 * SA); assert.equal(br('a').durusMs, 0);
+    assert.equal(br('b').netMs, 1 * SA, 'eskiden 15,5 saat çıkıyordu');
+    assert.equal(br('b').excludedMs, 14.5 * SA); assert.equal(br('b').durusMs, 1.5 * SA);
+    assert.equal(kayit.b.duruşNedeni, FARKLI);
+    const o1 = A.ctx.tadilatOpDurationBreakdown(tad.t1.operasyonlar.o1);
+    assert.equal(o1.netMs, 1 * SA); assert.equal(o1.excludedMs, 14.5 * SA);
+    assert.equal(kayit.b.excludedLog.length, 1);
+
+    // b cascade ile Gün Sonu'na düşüp DOĞRUDAN devam ettirilirse iz kalmaz
+    saat('2026-10-06 17:30'); gunSonu('a');
+    assert.equal(kayit.b.gunSonuOncesiNeden, FARKLI);
+    saat('2026-10-07 08:00'); A.ctx.devamEt('b');
+    assert.equal(kayit.b.gunSonuOncesiNeden, null);
+    saat('2026-10-07 17:30'); gunSonu('b');
+    saat('2026-10-08 08:00'); A.ctx.devamEt('a');
+    assert.equal(kayit.b.duruşNedeni, GS, 'doğrudan verilen Gün Sonu, başka iş devam edince duruşa dönmez');
+
+    // ekran: Gün Sonu'nda sayaç sabit, normal duruşta işler
+    assert.equal(A.ctx.durusSayacMs(kayit.b, br('b').netMs), 10.5 * SA);
+    assert.equal(A.ctx.durusSayacMs({ duruşNedeni: FARKLI, duruşTs: simdi - SA }, 5), SA);
+    const h = A.ctx.renderGroupScreen('g', [{ ...kayit.b, id: 'b', groupId: 'g' }]);
+    assert.match(h, /GÜN SONU/); assert.doesNotMatch(h, />DURUŞTA</);
+  } finally { await new Promise(r => setTimeout(r, 20));   // zincirleme yazmalar bitsin
+    A.calistir('Date').now = eski.D; A.ata('session', eski.S); A.ata('DB', eski.DB); A.ctx.toast = eski.T; A.ata('render', eski.R);
+    A.ata('STATE.entries', eski.E); A.ata('tadilatlar', eski.TD); A.ata('durusReasonSel', ''); A.calistir('nowTick = Date.now()');
+  }
+});

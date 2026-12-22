@@ -64,11 +64,11 @@ function renderOperator(){
       const { tadilat: mine, operasyon: op } = sess;
       const isTadDurus = isTadilatReason(op.duruşNedeni);
       body = cokluSerit(op) + `<div class="lock-screen" style="padding-top:40px">
-        <div class="lock-label" style="color:var(--warn)">TADİLAT — DURAKLATILDI</div>
+        <div class="lock-label" style="color:${durusEkranBilgi(op.duruşNedeni).renk}">TADİLAT — ${isVerimlilikDisiDurus(op.duruşNedeni) ? durusEkranBilgi(op.duruşNedeni).baslik : 'DURAKLATILDI'}</div>
         <div class="lock-id">${esc(mine.uKodu)}</div>
         <div class="lock-machine">${esc(op.makine||'—')}</div>
-        <div class="lock-timer" style="color:var(--warn)">${live(()=> op.duruşTs ? fmtElapsed(nowTick-op.duruşTs) : '—:—')}</div>
-        <div class="lock-meta">${op.duruşTs ? 'duruş süresi' : 'seçim yapılıyor — duruş henüz başlamadı'}</div>
+        <div class="lock-timer" style="color:${durusEkranBilgi(op.duruşNedeni).renk}">${live(()=> op.duruşTs ? fmtElapsed(durusSayacMs(op, tadilatOpDurationBreakdown(op).netMs)) : '—:—')}</div>
+        <div class="lock-meta">${op.duruşTs ? durusEkranBilgi(op.duruşNedeni).meta : 'seçim yapılıyor — duruş henüz başlamadı'}</div>
         ${durusReasonBoxHtml(op.duruşNedeni)}
         <div class="lock-actions lock-actions-nav-clear" style="display:flex;gap:10px;margin-top:24px">
           <button class="btn-start" style="width:auto;padding:13px 26px" onclick="devamEtTadilatDurus()">${ico('play',14)} Duraklatmayı Devam Ettir</button>
@@ -392,7 +392,8 @@ function renderOperator(){
         myTadilatOps.push({
           id: 'tad-'+t.id+'-'+o.id, isEmriNo: t.uKodu, talepNo: t.uKodu,
           makine: o.makine||'', startTs: o.baslamaTs, endTs: o.bitisTs||null,
-          status: o.status==='tamamlandi' ? 'tamamlandi' : 'devam',
+          status: o.status==='tamamlandi' ? 'tamamlandi' : (o.status==='duruş' ? 'duruş' : 'devam'),
+          duruşToplamMs: o.duruşToplamMs||0, excludedMs: o.excludedMs||0, duruşNedeni: o.duruşNedeni||null, duruşTs: o.duruşTs||null,
           _isTadilat: true, _sonOperasyon: !!o.sonOperasyon,
           malzemeCinsi: t.kisaAciklama || t.aciklama || ''
         });
@@ -415,7 +416,7 @@ function renderOperator(){
       </div>
       ${myAll.length===0 ? `<div class="empty-state">Bu aralıkta kayıt yok.</div>` : myAll.map(e=>{
         if(e._isTadilat){
-          const durT = e.endTs ? fmtDur(e.endTs-e.startTs) : fmtElapsed(entryDurationBreakdown(e).netMs)+' (sürüyor)';
+          const durT = e.endTs ? fmtDur(entryDurationBreakdown(e).netMs)+' çalışma' : fmtElapsed(entryDurationBreakdown(e).netMs)+' (sürüyor)';
           const statusLabelT = e.status==='tamamlandi' ? (e._sonOperasyon?'Tadilat Tamamlandı':'Operasyon Bitti (Devamı Var)') : 'Tadilat — Devam Ediyor';
           return `<div class="card" style="border-color:var(--tadilat-info);border-left:4px solid var(--tadilat-info);cursor:pointer" onclick="openTadilatHistoryDetail('${e.id}')">
             <div class="card-header"><span class="card-id" style="color:var(--tadilat-info)">${ico('wrench',14)} ${esc(e.isEmriNo)}</span><span class="card-meta">${dateKey(e.startTs)}</span></div>
@@ -427,7 +428,7 @@ function renderOperator(){
         }
         const statusColor = e.status==='devam'?'var(--accent)':e.status==='duruş'?'var(--warn)':'var(--success)';
         const statusLabel = e.status==='devam'?'Devam Ediyor':e.status==='duruş'?'Duruşta':'Tamamlandı';
-        const dur = e.endTs ? fmtDur(e.endTs-e.startTs) : (e.status==='devam' ? fmtElapsed(entryDurationBreakdown(e).netMs)+' (sürüyor)' : '—');
+        const dur = e.endTs ? fmtDur(entryDurationBreakdown(e).netMs)+' çalışma' : (e.status==='devam' ? fmtElapsed(entryDurationBreakdown(e).netMs)+' (sürüyor)' : '—');
         return `<div class="card" style="cursor:pointer" onclick="openEntryDetail('${e.id}')">
           <div class="card-header"><span class="card-id">${esc(e.talepNo || e.isEmriNo)}</span><span class="card-meta">${dateKey(e.startTs)}</span></div>
           ${e.talepNo ? `<div style="font-size:11.5px;color:var(--text-muted);margin:-4px 0 4px" class="mono">U kodu: ${esc(e.isEmriNo)}</div>` : ''}
@@ -527,7 +528,7 @@ function renderOperator(){
       body += `<div class="card" style="cursor:pointer;border-color:${isPaused?'var(--warn)':'var(--tadilat-info)'};border-left:4px solid ${isPaused?'var(--warn)':'var(--tadilat-info)'}" onclick="tadilatSeciliOpId='${mop.id}'; tadilatYeniAl=false; setView('tadilat')">
         <div class="card-header"><span class="card-id" style="color:${isPaused?'var(--warn)':'var(--tadilat-info)'}">${ico('wrench',14)} ${esc(mt.uKodu)}</span><span class="matrix-dot" style="background:${isPaused?'var(--warn)':'var(--tadilat-info)'}"></span></div>
         <div class="op-top" style="margin-bottom:6px"><span class="op-code">${esc(mop.makine||'—')}</span></div>
-        <div class="op-foot">${isPaused ? (mop.duruşTs ? `${live(()=> fmtElapsed(nowTick-mop.duruşTs))} duruşta · "${esc(mop.duruşNedeni)}"` : `seçim yapılıyor · "${esc(mop.duruşNedeni)}"`) : `${live(()=> fmtElapsed(tadilatOpDurationBreakdown(mop).netMs))} çalışıyor · Tadilat${mt.adet?` · Adet: ${esc(mt.adet)}`:''}`}</div>
+        <div class="op-foot">${isPaused ? (mop.duruşTs ? `${live(()=> fmtElapsed(durusSayacMs(mop, tadilatOpDurationBreakdown(mop).netMs)))} ${durusEkranBilgi(mop.duruşNedeni).sabit ? 'çalışıldı' : 'duruşta'} · "${esc(mop.duruşNedeni)}"` : `seçim yapılıyor · "${esc(mop.duruşNedeni)}"`) : `${live(()=> fmtElapsed(tadilatOpDurationBreakdown(mop).netMs))} çalışıyor · Tadilat${mt.adet?` · Adet: ${esc(mt.adet)}`:''}`}</div>
       </div>`;
     });
     groups.forEach(g=>{

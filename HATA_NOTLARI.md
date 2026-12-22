@@ -5,6 +5,21 @@ hatayı ikinci kez yazmamak. En yeni üstte.
 
 ---
 
+## 2026-12-22 — Gün Sonu'nda bekleyen diğer işlere gece ÇALIŞMA yazılıyordu
+
+**Belirti.** Kullanıcı: "gün sonu duruşunda süre saymaya devam ediyor". Doğrudan Gün Sonu verilen iş
+doğruydu; aynı operatörün duruşta bekleyen diğer işleri bozuktu (45 günde 41 kayıt, 76 gece).
+
+**Sebep.** Operatör A'ya Gün Sonu verince bekleyen B de Gün Sonu'na alınıyor; sabah A devam edince
+`wakeOtherGunSonuEntries` / `wakeOtherGunSonuTadilatOps` B'nin `duruşTs`'ini şimdiye çekiyor ama aradaki
+süreyi `excludedMs`/`excludedLog`'a yazmıyordu. Net süre = geçen − duruş − hariç olduğu için
+hiçbir yere yazılmayan süre sessizce çalışma sayılıyor.
+
+**Düzeltme.** Uyandırma geceyi hariç süreye yazar; devam ettirme `gunSonuOncesiNeden`'i temizler. Kilit
+ekranında Gün Sonu ayrı başlık ve sabit sayaç; geçmiş listelerinde net süre.
+
+**Ders.** `duruşTs`'i değiştiren her yer, önceki aralığı ya duruşa ya hariç süreye yazmak zorunda.
+
 ## 2026-11-25 — BAŞLAT hiç çalışmıyordu (kimse iş başlatamadı)
 
 **Belirti.** 7b405fc canlıya çıktıktan ~30 dk sonra: telefonda "Başla (saat otomatik)"a basınca hiçbir şey olmuyor,

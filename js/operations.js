@@ -374,7 +374,7 @@ function toggleDurus(open){ durusOpen=open; durusReasonSel=''; durusCustom=''; r
 // alta sabitlenmiş "Duruşu Başlat" butonu. Gerçek bir MODAL (bkz. CSS) olduğu için arkadaki
 // ekranla (canlı sayaç, matris) hiçbir etkileşim/görsel çakışma olmuyor.
 const DURUS_DESCRIPTIONS = {
-  [GUN_SONU_REASON]: 'Süre verimlilikten düşülmez',
+  [GUN_SONU_REASON]: 'İş ve duruş süresine eklenmez',
   [PLANLI_MOLA_REASON]: 'Planlı ara — süre verimlilikten düşülmez',
 };
 function durusOptionDesc(r){
@@ -573,7 +573,11 @@ function wakeOtherGunSonuEntries(username, excludeIds){
   const now = Date.now();
   const excluded = excludeIds instanceof Set ? excludeIds : new Set(excludeIds||[]);
   entriesArray().filter(e => e.operatorUsername===username && e.status==='duruş' && e.duruşNedeni===GUN_SONU_REASON && e.gunSonuOncesiNeden && !excluded.has(e.id)).forEach(e=>{
-    DB.ref('entries/'+e.id).update({ duruşNedeni: e.gunSonuOncesiNeden, duruşTs: now, gunSonuOncesiNeden: null });
+    // DÜZELTME (22.12.2026): Gün Sonu'nda geçen süre hiçbir yere yazılmadan duruşTs sıfırlanıyordu;
+    // ne duruş ne hariç süre olan gece, net ÇALIŞMA sayılıyordu (45 günde 76 gece).
+    const extra = e.duruşTs ? Math.max(0, now - e.duruşTs) : 0;
+    DB.ref('entries/'+e.id).update({ duruşNedeni: e.gunSonuOncesiNeden, duruşTs: now, gunSonuOncesiNeden: null,
+      excludedMs: (e.excludedMs||0) + extra, excludedLog: appendDurusLog(e.excludedLog, GUN_SONU_REASON, extra, e.duruşTs) });
   });
 }
 function confirmDurus(id){
@@ -628,7 +632,7 @@ function devamEt(id){
   const excludedMs = (e.excludedMs||0) + (isVerimDisi?extra:0);
   const durusLog = isVerimDisi ? (e.durusLog||null) : appendDurusLog(e.durusLog, e.duruşNedeni, extra, e.duruşTs);
   const excludedLog = isVerimDisi ? appendDurusLog(e.excludedLog, e.duruşNedeni, extra, e.duruşTs) : (e.excludedLog||null);
-  DB.ref('entries/'+id).update({ status:'devam', duruşTs:null, duruşNedeni:null, duruşToplamMs, excludedMs, durusLog, excludedLog })
+  DB.ref('entries/'+id).update({ status:'devam', duruşTs:null, duruşNedeni:null, gunSonuOncesiNeden:null, duruşToplamMs, excludedMs, durusLog, excludedLog })
     .catch(err=>{ console.error('devamEt hatası', err); toast('Devam ettirilemedi: '+(err&&err.message||'hata')); });
   toast('Operasyona devam ediliyor');
   // Operatör fiilen çalışmaya döndü — elinde cascade ile Gün Sonu'na düşmüş başka iş/tadilat
@@ -674,7 +678,7 @@ function devamGrup(groupId){
     const excludedMs = (e.excludedMs||0) + (isVerimDisi?extra:0);
     const durusLog = isVerimDisi ? (e.durusLog||null) : appendDurusLog(e.durusLog, e.duruşNedeni, extra, e.duruşTs);
     const excludedLog = isVerimDisi ? appendDurusLog(e.excludedLog, e.duruşNedeni, extra, e.duruşTs) : (e.excludedLog||null);
-    Object.entries({ status:'devam', duruşTs:null, duruşNedeni:null, duruşToplamMs, excludedMs, durusLog, excludedLog }).forEach(([k,v])=>{ yazma['entries/'+e.id+'/'+k] = v; });
+    Object.entries({ status:'devam', duruşTs:null, duruşNedeni:null, gunSonuOncesiNeden:null, duruşToplamMs, excludedMs, durusLog, excludedLog }).forEach(([k,v])=>{ yazma['entries/'+e.id+'/'+k] = v; });
   });
   DB.ref().update(yazma).catch(err=>toast('Kaydedilemedi: '+((err && err.message)||'hata')));
   toast('Tüm iş emirleri devam ediyor');

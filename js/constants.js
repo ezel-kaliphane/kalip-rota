@@ -126,6 +126,16 @@ function entryExcludedEvents(e){
   }
   return events;
 }
+/* Kilit ekranı metinleri (22.12.2026): Gün Sonu'nda işleyen "duruş süresi" sayacı, gece duruşa
+   yazılıyormuş gibi okunuyordu. Gün Sonu'nda sayaç o ana kadarki NET çalışmayı gösterir (sabit). */
+function durusEkranBilgi(neden){
+  if(neden===GUN_SONU_REASON) return { baslik:'GÜN SONU', meta:'çalışılan süre — sayaç durdu, gün sonu süreye eklenmez', renk:'var(--gunsonu)', sabit:true };
+  if(neden===PLANLI_MOLA_REASON) return { baslik:'PLANLI MOLA', meta:'mola süresi — iş ve duruş süresine eklenmez', renk:'var(--gunsonu)', sabit:false };
+  return { baslik:'DURUŞTA', meta:'duruş süresi', renk:'var(--warn)', sabit:false };
+}
+function durusSayacMs(e, netMs){
+  return durusEkranBilgi(e.duruşNedeni).sabit ? netMs : (e.duruşTs ? Math.max(0, nowTick - e.duruşTs) : 0);
+}
 function collectDurusEvents(entries){
   const seen = new Set();
   const out = [];

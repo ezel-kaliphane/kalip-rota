@@ -2074,7 +2074,7 @@ function renderIyGecmisModal(){
         <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;font-weight:600;margin-bottom:10px">Geçmiş — ${kayitlar.length} adım</div>
         <div style="display:flex;flex-direction:column;gap:10px">
           ${kayitlar.map((e,i)=>{
-            const sureTxt = e.endTs ? fmtDur(e.endTs-e.startTs) : (e.status==='devam' ? fmtElapsed(entryDurationBreakdown(e).netMs)+' (sürüyor)' : '—');
+            const sureTxt = e.endTs ? fmtDur(entryDurationBreakdown(e).netMs)+' çalışma' : (e.status==='devam' ? fmtElapsed(entryDurationBreakdown(e).netMs)+' (sürüyor)' : '—');
             const durumEtiket = e.status==='devam' ? 'Devam Ediyor' : e.status==='duruş' ? 'Duraklatıldı' : 'Tamamlandı';
             return `<div style="background:var(--panel-alt);border:1px solid var(--border);border-radius:10px;padding:12px 14px">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
@@ -2405,9 +2405,7 @@ function renderMakineMatrisi(){
     const seenGroups = new Set();
     return entries.filter(e=>e.makine===label).reduce((s,e)=>{
       if(e.groupId){ if(seenGroups.has(e.groupId)) return s; seenGroups.add(e.groupId); }
-      const endClip = e.endTs || nowTick;
-      const wallMs = Math.max(0, endClip - e.startTs);
-      return s + Math.max(0, wallMs - (e.duruşToplamMs||0));
+      return s + entryDurationBreakdown(e).netMs;   // Gün Sonu / Planlı Mola da düşülür (22.12.2026)
     }, 0);
   };
   const statusPriority = (code) => {
@@ -4532,7 +4530,7 @@ function renderAdmin(){
       ${raporAralik}
       <div class="table-wrap"><table><thead><tr>
         ${canDeleteReport() ? `<th style="width:26px"><input type="checkbox" title="Bu sayfadaki kayıtları seç" ${reportVisibleIds.length>0 && reportVisibleIds.every(id=>reportSelectedIds.has(id))?'checked':''} onchange="toggleReportSelectAll()"></th>` : ''}
-        ${["İş Emri No (U kodu)","İş Talep No","Operasyon No","Malzeme Adı","Malzeme Cinsi","Çap ve Boy","Adet","Makine","Operatör","Başlangıç","Bitiş","Süre","Durum","Not"].map(h=>`<th>${h}</th>`).join('')}
+        ${["İş Emri No (U kodu)","İş Talep No","Operasyon No","Malzeme Adı","Malzeme Cinsi","Çap ve Boy","Adet","Makine","Operatör","Başlangıç","Bitiş","Net Süre","Durum","Not"].map(h=>`<th>${h}</th>`).join('')}
         ${canEditReport() ? `<th style="width:36px"></th>` : ''}
         ${canDeleteReport() ? `<th style="width:36px"></th>` : ''}
       </tr></thead><tbody>`;
@@ -4559,7 +4557,7 @@ function renderAdmin(){
         <td>${esc(e.operatorUsername)} · ${esc(e.operatorName)}</td>
         <td>${fmtDT(e.startTs)}</td>
         <td>${e.endTs?fmtDT(e.endTs):'—'}</td>
-        <td>${e.endTs?fmtDur(e.endTs-e.startTs):'—'}</td>
+        <td>${e.endTs?fmtDur(entryDurationBreakdown(e).netMs):'—'}</td>
         <td><span style="color:${statusColor};font-weight:600">${isDone?'Rota Tamamlandı':statusLabel}</span></td>
         <td style="color:var(--text-muted);font-style:italic">${esc(e.not||'')}</td>
         ${canEditReport() ? `<td><button class="del-btn" onclick="openReportEdit('${e.id}')" title="Düzelt">${ico('edit',14)}</button></td>` : ''}

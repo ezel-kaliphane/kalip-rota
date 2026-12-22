@@ -635,11 +635,11 @@ function renderMachineModal(){
           ${detayRows.length>MODAL_SAYFA_BOYUT ? `<span class="modal-pager-bilgi" style="margin-left:8px">${(detaySayfa-1)*MODAL_SAYFA_BOYUT+1}–${Math.min(detaySayfa*MODAL_SAYFA_BOYUT, detayRows.length)} / ${detayRows.length}</span>` : ''}</div>
         <table><thead><tr>
           ${canDeleteReport() ? `<th style="width:26px"><input type="checkbox" ${modalVisibleIds.length>0 && modalVisibleIds.every(id=>modalSelectedIds.has(id))?'checked':''} onchange="toggleModalSelectAll()"></th>` : ''}
-          <th>Tarih</th><th>İş Emri No</th><th>Malzeme</th><th style="text-align:right">Adet</th><th>Operatör</th><th>Başlangıç</th><th>Bitiş</th><th>Süre</th><th>Durum</th>${session.isSuperAdmin ? `<th style="width:36px"></th>` : ''}${canDeleteReport() ? `<th style="width:36px"></th>` : ''}
+          <th>Tarih</th><th>İş Emri No</th><th>Malzeme</th><th style="text-align:right">Adet</th><th>Operatör</th><th>Başlangıç</th><th>Bitiş</th><th title="Duruş, mola ve gün sonu düşülmüş çalışma süresi">Net Süre</th><th>Durum</th>${session.isSuperAdmin ? `<th style="width:36px"></th>` : ''}${canDeleteReport() ? `<th style="width:36px"></th>` : ''}
         </tr></thead><tbody>
         ${(() => { const completedIdsForModal = computeCompletedRouteIds(); return detaySayfaSatirlari.length===0 ? `<tr><td colspan="${9 + (canDeleteReport()?2:0) + (session.isSuperAdmin?1:0)}" style="text-align:center;color:var(--text-muted);padding:20px">Kayıt yok.</td></tr>` : detaySayfaSatirlari.map(e=>{
           if(e._isTadilat){
-            const dur = e.endTs ? fmtDur(e.endTs-e.startTs) : fmtElapsed(entryDurationBreakdown(e).netMs)+' (sürüyor)';
+            const dur = e.endTs ? fmtDur(entryDurationBreakdown(e).netMs) : fmtElapsed(entryDurationBreakdown(e).netMs)+' (sürüyor)';
             const statusLabel = e.status==='tamamlandi' ? (e._sonOperasyon?'Tadilat Tamamlandı':'Operasyon Bitti (Devamı Var)') : 'Tadilat — Devam Ediyor';
             return `<tr>
               ${canDeleteReport() ? `<td><input type="checkbox" ${modalSelectedIds.has(e.id)?'checked':''} onchange="toggleModalSelect('${e.id}')"></td>` : ''}
@@ -651,7 +651,7 @@ function renderMachineModal(){
           const isDone = completedIdsForModal.has(e.id);
           const statusColor = isDone ? 'var(--success-text)' : e.status==='devam'?'var(--accent)':e.status==='duruş'?'var(--warn-text)':'var(--success-text)';
           const statusLabel = e.status==='devam'?'Devam Ediyor':e.status==='duruş'?'Duruşta':'Tamamlandı';
-          const dur = e.endTs ? fmtDur(e.endTs-e.startTs) : (e.status==='devam' ? fmtElapsed(entryDurationBreakdown(e).netMs)+' (sürüyor)' : '—');
+          const dur = e.endTs ? fmtDur(entryDurationBreakdown(e).netMs) : (e.status==='devam' ? fmtElapsed(entryDurationBreakdown(e).netMs)+' (sürüyor)' : '—');
           const malzAdi = e.malzemeCinsi || getTalepInfo(e.talepNo)?.malzemeAdi || '—';
           return `<tr style="${isDone?'background:var(--success-row)':''}">
             ${canDeleteReport() ? `<td><input type="checkbox" ${modalSelectedIds.has(e.id)?'checked':''} onchange="toggleModalSelect('${e.id}')"></td>` : ''}
@@ -797,11 +797,11 @@ function renderGroupScreen(groupId, groupMembers){
   }
 
   const body = `<div class="lock-screen">
-    <div class="lock-label" style="${anyDurus?'color:var(--warn)':''}">${anyDurus?'DURUŞTA':'ÇOKLU İŞ EMRİ'}</div>
+    <div class="lock-label" style="${anyDurus?`color:${durusEkranBilgi(ref.duruşNedeni).renk}`:''}">${anyDurus?durusEkranBilgi(ref.duruşNedeni).baslik:'ÇOKLU İŞ EMRİ'}</div>
     <div class="lock-id">${esc(makine)}</div>
     <div class="lock-machine">${groupMembers.map(e=>esc(e.talepNo || e.isEmriNo)).join(', ')}</div>
-    <div class="lock-timer" style="${anyDurus?'color:var(--warn)':''}">${live(()=> anyDurus?fmtElapsed(nowTick-ref.duruşTs):fmtElapsed(entryDurationBreakdown(ref).netMs))}</div>
-    <div class="lock-meta">${anyDurus?'duruş süresi (tüm iş emirleri için ortak)':`${groupMembers.length} iş emri bu makinede aynı anda aktif`}</div>
+    <div class="lock-timer" style="${anyDurus?`color:${durusEkranBilgi(ref.duruşNedeni).renk}`:''}">${live(()=> fmtElapsed(anyDurus ? durusSayacMs(ref, entryDurationBreakdown(ref).netMs) : entryDurationBreakdown(ref).netMs))}</div>
+    <div class="lock-meta">${anyDurus?`${durusEkranBilgi(ref.duruşNedeni).meta} (tüm iş emirleri için ortak)`:`${groupMembers.length} iş emri bu makinede aynı anda aktif`}</div>
     ${anyDurus ? durusReasonBoxHtml(ref.duruşNedeni) : ''}
     <div style="margin-top:20px;width:100%;max-width:440px;display:flex;flex-direction:column;gap:8px;text-align:left">
       <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;padding:0 2px">Parti parti dönebilir — her iş emrini ayrı ayrı bitirebilirsin</div>
@@ -886,12 +886,12 @@ function renderLockScreen(active){
   if(active.status==='duruş'){
     return `<div class="root-mobile theme-${resolvedTheme()}">${header}
       <div class="lock-screen">
-        <div class="lock-label" style="color:var(--warn)">DURUŞTA</div>
+        <div class="lock-label" style="color:${durusEkranBilgi(active.duruşNedeni).renk}">${durusEkranBilgi(active.duruşNedeni).baslik}</div>
         <div class="lock-id">${esc(active.talepNo || active.isEmriNo)}</div>
         ${active.talepNo ? `<div style="font-size:12px;color:var(--text-muted);margin-top:-4px" class="mono">U kodu: ${esc(active.isEmriNo)}</div>` : ''}
         <div class="lock-machine">${esc(active.makine)}</div>
-        <div class="lock-timer" style="color:var(--warn)">${live(()=> fmtElapsed(nowTick-active.duruşTs))}</div>
-        <div class="lock-meta">duruş süresi</div>
+        <div class="lock-timer" style="color:${durusEkranBilgi(active.duruşNedeni).renk}">${live(()=> fmtElapsed(durusSayacMs(active, entryDurationBreakdown(active).netMs)))}</div>
+        <div class="lock-meta">${durusEkranBilgi(active.duruşNedeni).meta}</div>
         ${durusReasonBoxHtml(active.duruşNedeni)}
         <div class="lock-actions" style="display:flex;gap:10px;margin-top:28px">
           <button class="btn-start" style="width:auto;padding:13px 26px" onclick="devamEt('${active.id}')">${ico('play',14)} Devam Ettir</button>
