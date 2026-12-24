@@ -30,7 +30,8 @@ Saha her operasyonun adedini topluyordu; tekrar kontrol kaydı yeni parti sanıl
 
 **Düzeltme.** Neden dökümü tek yerde: `durusNedenleri` / `analizDurusNedenleri` (js/verimlilik.js), toplamı = duruş kartı.
 Makine Bazlı süre birleşimi kullanır (`mbaBirlesikMs`). Biten parça `usBitenParca`: tekrar kontrol toplanmaz, ilk geçişten
-büyükse o esas alınır (2610050002: önce 1, sonra 5 → 5). Tersi de vardı: ilk kontrolde 8 onay + 2 revizyon olan işte yalnız
+büyükse o esas alınır. Parti parti giren iş (5+5) ise toplanır, iş emri miktarını aşamaz: `kaliteKontrolNo` ikinci partiye de
+2 yazdığı için 5 sayılıyordu, test de elle 1 verdiğinden yakalamamıştı (24.12, `usPartiParca`; 2610050002: 1 + 5 → 6). Tersi de vardı: ilk kontrolde 8 onay + 2 revizyon olan işte yalnız
 son kontrolün 2 adedi sayılıyordu; önceki onaylar da eklenir, ilk kontrole giren adet tavandır (2610190005: 2 → 10).
 
 **Ders.** Bir rapor süreyi ya da adedi kendi toplamasın, ortak hesabı kullansın; yeni ekranın rakamını Genel ile kıyasla.

@@ -1366,7 +1366,7 @@ test('biten iş emri: FKK tekrar kontrolü parçayı ikiye katlamaz, gerçek par
   const son = (adet, no) => ({ makine: F, adet, sonOperasyon: true, ...(no ? { kalite: { kontrolNo: no } } : {}) });
   assert.equal(parca({ makine: T, adet: '8' }, son('8', 1), son('8', 2)), 8);
   assert.equal(parca({ makine: T, adet: '10' }, son('10', 1), son('2', 2)), 10, '2 parça revizyondan döndü');
-  assert.equal(parca({ makine: T, adet: '12' }, son('1', 1), son('5', 2)), 5, 'ikinci kontrole daha çok parça girdi');
+  assert.equal(parca({ makine: T, adet: '12' }, son('1', 1), son('5', 2)), 6, 'iki ayrı parti (2610050002, kullanıcı kararı 24.12.2026)');
   const kismi = (adet, no, onay, bitti) => ({ makine: F, adet: String(adet), sonOperasyon: !!bitti, kalite: { kontrolNo: no, kontrolAdet: adet, dagilim: { onay, red: adet - onay, revizyon: adet - onay } } });
   assert.equal(parca({ makine: T, adet: '10' }, kismi(10, 1, 8), kismi(2, 2, 2, true)), 10, 'ilk kontrolde 8 onay, 2 revizyondan döndü');
   assert.equal(parca({ makine: T, adet: '3' }, kismi(3, 1, 2), kismi(3, 2, 3, true)), 3, 'ikinci kontrole hepsi girdi');
@@ -1375,6 +1375,44 @@ test('biten iş emri: FKK tekrar kontrolü parçayı ikiye katlamaz, gerçek par
   assert.equal(parca({ makine: T, adet: '10' }, son('10'), son('10')), 10, 'kontrol no yok (eski kayıt)');
   assert.equal(parca({ makine: T, adet: '10' }, son('5', 1), son('5', 1)), 10, 'iki parti');
   assert.equal(parca({ makine: 'TES01 · Testere', adet: '1' }, { makine: T, adet: '5' }, { makine: T, adet: '5' }, son('5', 1), son('5', 1)), 10, 'kesimden sonra çoğalan');
+});
+
+/* Kontrol no'yu test vermez, uygulamanın kendi FKK "Bitir → Onayla" akışı yazar (24.12.2026, bulgu #142): eski test
+   iki partiye de elle kontrolNo 1 veriyordu, uygulama ise ikinci partiye 2 yazıyor. */
+test('biten iş emri: FKK\'ya parti parti giren iş (5+5, 4+3+3) uygulamanın yazdığı kontrol no ile de tam sayılır', () => {
+  const F = 'FKK · Final Kalite Kontrol', T = 'UT04 · Torna';
+  const partiler = (adetler, ieMiktar) => {
+    A.ata('STATE.validIsEmri', ieMiktar ? { T1: { malzemeKodu: 'UC1', ieMiktar } } : {});
+    const e = { t: { status: 'tamamlandi', operatorUsername: 'OP1', isEmriNo: 'UC1', talepNo: 'T1', makine: T, adet: '10', startTs: ts('2026-10-05 08:00'), endTs: ts('2026-10-05 09:00') } };
+    A.ata('nowTick', SIMDI); A.ata('session', { username: 'OP1', displayName: 'Op Bir' });
+    A.ctx.toast = () => {}; A.ctx.render = () => {};
+    const eskiDB = A.calistir('DB'), eskiNow = Date.now;
+    A.ata('DB', { ref: yol => ({ update: o => { Object.entries(o).forEach(([k, v]) => { const p = (yol ? yol + '/' + k : k).split('/'); if(p[0] === 'entries') e[p[1]][p[2]] = v; }); return Promise.resolve(); } }) });
+    try{
+      adetler.forEach((adet, i) => {
+        const bas = ts('2026-10-06 08:00') + i * 24 * SA;
+        e['f' + i] = { status: 'devam', operatorUsername: 'OP1', isEmriNo: 'UC1', talepNo: 'T1', makine: F, adet: String(adet), startTs: bas };
+        A.ata('STATE.entries', { ...e });
+        Date.now = () => bas + 30 * DK;
+        A.ctx.kaliteModalAc('f' + i, null); A.ctx.kaliteOnayla();
+      });
+    } finally { Date.now = eskiNow; A.ata('DB', eskiDB); }
+    A.ata('STATE.entries', { ...e });
+    assert.deepEqual(adetler.map((_, i) => e['f' + i].kalite.kontrolNo), adetler.map((_, i) => i + 1), 'uygulama partilere 1, 2, 3 yazıyor');
+    return A.ctx.usIsEmirleri()[0].adet;
+  };
+  const eskiGTI = A.ctx.getTalepInfo;   // satır 478'deki test sahte fonksiyon bırakıyor
+  A.ctx.getTalepInfo = k => (A.calistir('STATE.validIsEmri') || {})[k] || null;
+  try{
+    assert.equal(partiler([10]), 10, 'tek parti');
+    assert.equal(partiler([5, 5]), 10, 'iki parti');
+    assert.equal(partiler([4, 3, 3]), 10, 'üç parti');
+    assert.equal(partiler([5, 4]), 9, 'miktar tamamlanmasa da partiler toplanır (kullanıcı kararı)');
+    assert.equal(partiler([10, 10]), 10, 'aynı parçalar ikinci kez kontrol edildi');
+    assert.equal(partiler([8, 8], 8), 8, 'iş emri miktarı 8: önceki makinede 10 yazsa da aşılmaz');
+    partiler([8, 8]); A.ata('STATE.validIsEmri', { T1: { malzemeKodu: 'UC1', ieMiktar: 8 } });
+    assert.equal(A.ctx.usIsEmirleri()[0].adet, 8, 'iş emri listesi ekrandan sonra yüklenirse sonuç yenilenir');
+  } finally { A.ata('STATE.validIsEmri', {}); A.ctx.getTalepInfo = eskiGTI; }
 });
 
 test('Saha Ekranı: "Bugün Üretilen" rotası biten parça; Kişi Bazlı ileri saatli telefonla da açılır', () => {

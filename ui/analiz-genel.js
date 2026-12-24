@@ -229,12 +229,21 @@ function usGruplar(){
    tarihi farklı aya düşebiliyor. */
 /* Aynı parça FKK'dan (ya da düzeltmeden) ikinci kez geçince yeniden sayılmaz (22.12.2026): 10 adetlik iş "10+10 = 20"
    oluyordu. Tekrar kontrol (kontrolNo > 1) ve düzeltme kayıtları, ilk geçişle toplanmaz (ilk
-   geçişten büyükse o esas alınır: önce 1, sonra o 1'le birlikte 5 parça → 5); kontrol no'su olmayan
+   geçişten büyükse o esas alınır; parti parti giren iş için bkz. usPartiParca); kontrol no'su olmayan
    eski kayıtlarda toplam, iş emrinin başka bir makinede işlenen en yüksek adedini aşamaz. Gerçek partiler (5+5) toplanır.
    İlk kontrolde bir kısmı onaylanıp kalanı revizyona giden işte (8 onay + 2 revizyon, sonra 2) önceki onaylar da
    eklenir; toplam, ilk kontrole giren adedi aşamaz (ikinci kontrole hepsi girmişse katlanmaz). */
 function usBitenParca(ops, son){
-  return Math.max(usSonGecisParca(ops, son), usKontrolParca(ops, son));
+  return Math.max(usSonGecisParca(ops, son), usKontrolParca(ops, son), usPartiParca(ops, son));
+}
+/* Parti parti kontrol (24.12.2026, #142): uygulama ikinci partiye de kontrolNo 2 yazıyor, 5+5 iş 5 sayılıyordu.
+   Kullanıcı kararı: girişler toplanır, iş emri miktarını (bilinmiyorsa önceki makinelerdeki en yüksek adedi) aşamaz. */
+function usPartiParca(ops, son){
+  const ym = usYariMamul(son.isEmriNo), l = ops.filter(o=>!o.duzeltme && usYariMamul(o.isEmriNo)===ym);
+  const kontrol = l.filter(o=>o.sonOperasyon && o.makine===son.makine);
+  if(!kontrol.some(o=>o.kalite && Number(o.kalite.kontrolNo)>1)) return 0;
+  const tavan = Number((getTalepInfo(son.talepNo)||{}).ieMiktar) || Math.max(0, ...l.filter(o=>o.makine!==son.makine).map(o=>rtSayi(o.adet)));
+  return Math.min(tavan, kontrol.reduce((s,o)=>s+rtSayi(o.adet), 0));
 }
 function usKontrolParca(ops, son){
   const ym = usYariMamul(son.isEmriNo);
@@ -258,10 +267,10 @@ function usSonGecisParca(ops, son){
   return Math.max(tekrar, tavan>0 ? Math.min(toplam, Math.max(tavan, ...say.map(o=>rtSayi(o.adet)))) : toplam);
 }
 function usYariMamul(k){ const m = /_(ZARF|ELMAS)$/.exec(String(k||'').toUpperCase()); return m ? m[1] : ''; }
-let _usIsEmriKaynak = null, _usIsEmriSonuc = null;
+let _usIsEmriKaynak = null, _usIsEmriListe = null, _usIsEmriSonuc = null;
 function usIsEmirleri(){
   const kaynak = entriesArray();
-  if(kaynak === _usIsEmriKaynak) return _usIsEmriSonuc;
+  if(kaynak === _usIsEmriKaynak && STATE.validIsEmri === _usIsEmriListe) return _usIsEmriSonuc;   // iş emri miktarı sonradan yüklenebilir
   const g = {};
   kaynak.forEach(e=>{ const k = String(e.talepNo||'').trim() || ('U:'+usTabanKod(e.isEmriNo)); (g[k] = g[k] || []).push(e); });
   const sonuc = [];
@@ -272,7 +281,7 @@ function usIsEmirleri(){
     const parca = usBitenParca(ops, son);
     sonuc.push({ ...son, adet: parca, _ops: ops, _ilk: Math.min(...ops.map(o=>o.startTs||son.startTs)) });
   });
-  _usIsEmriKaynak = kaynak; _usIsEmriSonuc = sonuc;
+  _usIsEmriKaynak = kaynak; _usIsEmriListe = STATE.validIsEmri; _usIsEmriSonuc = sonuc;
   return sonuc;
 }
 function usOps(e){ return e._ops || [e]; }
