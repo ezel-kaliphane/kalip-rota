@@ -126,7 +126,9 @@ function rtTalepOlcu(t){
   const beklemeDk = (ilk && t.olusturmaTs) ? Math.max(0,(ilk.baslamaTs - t.olusturmaTs)/60000) : null;
   let netMs = 0, netVar = false;
   ops.forEach(o=>{ if(o.baslamaTs && o.bitisTs){ netMs += tadilatOpDurationBreakdown(o).netMs||0; netVar = true; } });
-  return { ops, beklemeDk, netDk: netVar ? netMs/60000 : null, kapali: tadilatTamamlandiMi(t), parca: rtSayi(t.adet) };
+  /* Başlat ve Bitir art arda basılmış (Tadilat Atölye ekranıyla aynı tanım): süresi ölçülmemiş demek */
+  const anlik = ops.length>0 && ops.every(o=>o.bitisTs && o.bitisTs-o.baslamaTs<60000);
+  return { ops, anlik, beklemeDk, netDk: netVar ? netMs/60000 : null, kapali: tadilatTamamlandiMi(t), parca: rtSayi(t.adet) };
 }
 function rtMedyan(a){ if(!a.length) return null; const s=[...a].sort((x,y)=>x-y); const i=Math.floor(s.length/2); return s.length%2 ? s[i] : (s[i-1]+s[i])/2; }
 function rtDk(dk){ if(dk==null) return '—'; if(dk<1) return '<1 dk'; if(dk<60) return Math.round(dk)+' dk'; if(dk<1440) return (dk/60).toFixed(dk<600?1:0).replace('.',',')+' sa'; return (dk/1440).toFixed(1).replace('.',',')+' gün'; }
@@ -138,15 +140,16 @@ function rtKayitlar(bas, son){
     && (analizAtolyeFilter==='tumu' || (t.atolye||'imalat')===analizAtolyeFilter));
 }
 function rtOzet(liste){
-  let parca=0, parcaTad=0, beklemeTad=[], beklemeIma=[], netTad=[], netIma=[];
+  let parca=0, parcaTad=0, beklemeTad=[], beklemeIma=[], netTad=[], netIma=[], anlik=0;
   liste.forEach(t=>{
     const o = rtTalepOlcu(t); parca += o.parca;
     const tad = (t.atolye||'imalat')==='tadilat';
     if(tad) parcaTad += o.parca;
     if(o.beklemeDk!=null) (tad?beklemeTad:beklemeIma).push(o.beklemeDk);
-    if(o.netDk!=null) (tad?netTad:netIma).push(o.netDk);
+    if(o.anlik) anlik++;   // ortanca "<1 dk" çıkıyordu
+    else if(o.netDk!=null) (tad?netTad:netIma).push(o.netDk);
   });
-  return { talep: liste.length, parca, parcaTad, beklemeTad: rtMedyan(beklemeTad), beklemeIma: rtMedyan(beklemeIma),
+  return { talep: liste.length, anlik, parca, parcaTad, beklemeTad: rtMedyan(beklemeTad), beklemeIma: rtMedyan(beklemeIma),
     netTad: rtMedyan(netTad), netIma: rtMedyan(netIma), beklemeHepsi: rtMedyan([...beklemeTad,...beklemeIma]), netHepsi: rtMedyan([...netTad,...netIma]) };
 }
 function rtGrupla(liste, anahtarFn, parcaFn){
@@ -169,7 +172,7 @@ const RT_KIRILIM = {
   kod:     t => tadilatKoduGercekMi(t.uKodu) ? [[String(t.uKodu).trim().toUpperCase(), String(t.uKodu).trim().toUpperCase()]] : [['__kodsuz','Kodsuz parça']],
   tur:     t => rtIslemTurleri(t).map(k=>[k, k==='belirsiz' ? 'Belirsiz' : RT_ISLEM_TURLERI.find(x=>x[0]===k)[1]]),
   bekleme: t => { const o=rtTalepOlcu(t); if(o.beklemeDk==null) return [['__baslamadi','Başlamadı']]; const k=RT_BEKLEME_KOVA.find(([a,b])=>o.beklemeDk>=a && o.beklemeDk<b); return [[k[2],k[2]]]; },
-  isleyen: t => [...new Set(tadilatOperasyonlarArray(t).map(o=>String(o.makine||'').split(' · ')[0]).filter(Boolean))].map(m=>[m,m]),
+  isleyen: t => [...new Set(tadilatOperasyonlarArray(t).map(o=>makineEtiketi(o.makine).split(' · ')[0]).filter(Boolean))].map(m=>[m,m]),
   personel: t => [...new Set(tadilatOperasyonlarArray(t).map(o=>o.operatorUsername).filter(Boolean))].map(u=>[u,u]),
 };
 function rtSecimeUyar(t){
@@ -224,6 +227,36 @@ function usGruplar(){
    Eylül'de CANIAS'la ortak 159 iş emrinin 146'sında adet birebir aynı çıktı. Kalan fark CANIAS'ın
    kapanış tarihinden: CANIAS iş emrini toplu kapatıyor (09.09, 19.09, 30.09), atölyede bitiş
    tarihi farklı aya düşebiliyor. */
+/* Aynı parça FKK'dan (ya da düzeltmeden) ikinci kez geçince yeniden sayılmaz (22.12.2026): 10 adetlik iş "10+10 = 20"
+   oluyordu. Tekrar kontrol (kontrolNo > 1) ve düzeltme kayıtları, ilk geçişle toplanmaz (ilk
+   geçişten büyükse o esas alınır: önce 1, sonra o 1'le birlikte 5 parça → 5); kontrol no'su olmayan
+   eski kayıtlarda toplam, iş emrinin başka bir makinede işlenen en yüksek adedini aşamaz. Gerçek partiler (5+5) toplanır.
+   İlk kontrolde bir kısmı onaylanıp kalanı revizyona giden işte (8 onay + 2 revizyon, sonra 2) önceki onaylar da
+   eklenir; toplam, ilk kontrole giren adedi aşamaz (ikinci kontrole hepsi girmişse katlanmaz). */
+function usBitenParca(ops, son){
+  return Math.max(usSonGecisParca(ops, son), usKontrolParca(ops, son));
+}
+function usKontrolParca(ops, son){
+  const ym = usYariMamul(son.isEmriNo);
+  const l = ops.filter(o=>o.makine===son.makine && usYariMamul(o.isEmriNo)===ym);
+  const onceki = l.filter(o=>!o.sonOperasyon && o.kalite).reduce((s,o)=>{ const d = kaliteDagilim(o.kalite); return s + d.onay + d.sartli; }, 0);
+  if(!onceki) return 0;
+  const giren = l.filter(o=>o.kalite && (Number(o.kalite.kontrolNo)||1)===1).reduce((s,o)=>s+(kaliteSayi(o.kalite.kontrolAdet)||rtSayi(o.adet)), 0);
+  return Math.min(giren, onceki + l.filter(o=>o.sonOperasyon).reduce((s,o)=>s+rtSayi(o.adet), 0));
+}
+function usSonGecisParca(ops, son){
+  const ym = usYariMamul(son.isEmriNo);
+  const l = ops.filter(o=>o.sonOperasyon && o.makine===son.makine && usYariMamul(o.isEmriNo)===ym);
+  const ilk = l.filter(o=>!(o.kalite && Number(o.kalite.kontrolNo)>1) && !o.duzeltme);
+  const say = ilk.length ? ilk : l;
+  const tekrar = Math.max(0, ...l.filter(o=>!say.includes(o)).map(o=>rtSayi(o.adet)));
+  const toplam = say.reduce((s,o)=>s+rtSayi(o.adet),0);
+  if(say.length<2) return Math.max(toplam, tekrar);
+  const mak = {};
+  ops.forEach(o=>{ if(o.makine!==son.makine && !o.duzeltme) mak[o.makine] = (mak[o.makine]||0) + rtSayi(o.adet); });
+  const tavan = Math.max(0, ...Object.values(mak));
+  return Math.max(tekrar, tavan>0 ? Math.min(toplam, Math.max(tavan, ...say.map(o=>rtSayi(o.adet)))) : toplam);
+}
 function usYariMamul(k){ const m = /_(ZARF|ELMAS)$/.exec(String(k||'').toUpperCase()); return m ? m[1] : ''; }
 let _usIsEmriKaynak = null, _usIsEmriSonuc = null;
 function usIsEmirleri(){
@@ -236,8 +269,7 @@ function usIsEmirleri(){
     if(ops.some(o=>o.status!=='tamamlandi')) return;
     const son = ops.reduce((x,o)=>(o.endTs||0)>(x.endTs||0) ? o : x, ops[0]);
     if(!son.sonOperasyon || !son.endTs) return;
-    const ym = usYariMamul(son.isEmriNo);
-    const parca = ops.filter(o=>o.sonOperasyon && o.makine===son.makine && usYariMamul(o.isEmriNo)===ym).reduce((s,o)=>s+rtSayi(o.adet),0);
+    const parca = usBitenParca(ops, son);
     sonuc.push({ ...son, adet: parca, _ops: ops, _ilk: Math.min(...ops.map(o=>o.startTs||son.startTs)) });
   });
   _usIsEmriKaynak = kaynak; _usIsEmriSonuc = sonuc;
@@ -599,7 +631,7 @@ function analizTadilatHtml(){
 
   const isleyen = {};
   liste.forEach(t=>tadilatOperasyonlarArray(t).forEach(o=>{
-    const m = String(o.makine||'').split(' · '); const k = m[0]; if(!k) return;
+    const m = makineEtiketi(o.makine).split(' · '); const k = m[0]; if(!k) return;
     const g = isleyen[k] || (isleyen[k] = { anahtar:k, ad:m[1]||'', op:0, netMs:0 });
     g.op += 1; if(o.baslamaTs && o.bitisTs) g.netMs += tadilatOpDurationBreakdown(o).netMs||0;
   }));
@@ -638,7 +670,7 @@ function analizTadilatHtml(){
   <div class="rt-kpiler">
     ${fAt==='tadilat' ? '' : rtKpi('Talep', rtFmt(oz.talep), rtFark(oz.talep, ozOn.talep, { onAd }), `talep başına ${oz.talep? (oz.parca/oz.talep).toFixed(1).replace('.',','):'—'} parça`)}
     ${rtKpi('Başlama bekleme', rtDk(bek), rtFark(bek, bekOn, { iyi:'azalis', onAd, bicim:rtDk }), fAt==='tumu' ? `ortanca · tadilat ${rtDk(oz.beklemeTad)}, imalat ${rtDk(oz.beklemeIma)}` : 'ortanca')}
-    ${rtKpi('İşlem süresi', rtDk(net), '', fAt==='tumu' ? `ortanca net · tadilat ${rtDk(oz.netTad)}, imalat ${rtDk(oz.netIma)}` : 'ortanca net')}
+    ${rtKpi('İşlem süresi', rtDk(net), '', (fAt==='tumu' ? `ortanca net · tadilat ${rtDk(oz.netTad)}, imalat ${rtDk(oz.netIma)}` : 'ortanca net') + (oz.anlik ? `<br>Başlat ve Bitir'in art arda basıldığı ${rtFmt(oz.anlik)} talep hariç` : ''))}
   </div>
   <div class="rt-izgara">
     <div class="rt-kutu rt-genis">
@@ -737,7 +769,7 @@ function analizVerimlilikYorum(t, pareto, makineSira){
   /* "Tadilat" nedenli duruş üretim açısından duruş ama atölye açısından kayıp değil: operatör o
      sürede tadilat işindeydi (o iş çalışma süresine ayrıca giriyor). Bunu söylemezsek pareto
      "Tadilat"ı kayıp gibi gösteriyor. */
-  /* Rakam bilerek yok: pareto kaydın tüm duruşlarını sayıyor (dönem dışı ve tadilat içi dahil),
+  /* Rakam bilerek yok: pareto makinenin durduğu süreyi sayıyor (döneme kırpılmış, tadilat içi dahil),
      İmalat ve tadilat bölümü yalnız dönemde başlayan üretim duruşlarını — iki farklı rakam çıkmasın. */
   if((pareto||[]).some(p=>isTadilatReason(p.neden))) c.push(`Listedeki "Tadilat" duruşu kayıp değil: o sürede operatör araya alınan tadilat işindeydi ve o iş çalışma süresinde sayılıyor; ayrıntısı İmalat ve tadilat bölümünde.`);
   return agYorum(c);
@@ -751,7 +783,7 @@ function analizVerimlilikYorum(t, pareto, makineSira){
 function analizBolumlerHtml(){
   return analizAtolyeFilter==='tadilat'
     ? analizTadilatHtml() + analizTadilatPersonelHtml()
-    : analizUretimHtml() + analizKaliteHtml() + analizTadilatHtml();
+    : analizUretimHtml() + analizBeklemeHtml() + analizKaliteHtml() + analizTadilatHtml();
 }
 function analizOzetTadilatHtml(t){
   const a = rtAralik(), on = rtOncekiAralik(a), onAd = rtOncekiAd(a,on);
@@ -790,7 +822,7 @@ function agPersonelOperasyonlari(a){
     if(analizAtolyeFilter!=='tumu' && (t.atolye||'imalat')!==analizAtolyeFilter) return;
     tadilatOperasyonlarArray(t).forEach(o=>{
       if(!o.operatorUsername || !o.baslamaTs || o.baslamaTs<a.bas || o.baslamaTs>=a.son) return;
-      const mk = String(o.makine||'').split(' · ');
+      const mk = makineEtiketi(o.makine).split(' · ');
       L.push({ t, o, u:o.operatorUsername, ad:o.operatorName||o.operatorUsername, gun: dateKey(o.baslamaTs),
         makine: mk[0]||'—', makineAd: mk[1]||'', dk: (tadilatOpDurationBreakdown(o).netMs||0)/60000, devam: !o.bitisTs });
     });

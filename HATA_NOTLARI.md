@@ -5,6 +5,36 @@ hatayı ikinci kez yazmamak. En yeni üstte.
 
 ---
 
+## 2026-12-22 — Rapor ekranlarında yedi küçük hata
+
+**Belirti ve düzeltme.**
+- Tadilat "İşlem süresi" <1 dk: Başlat–Bitir'i art arda basılan talepler (Kasım'da 492) ortancaya giriyordu; artık hariç, sayısı yazıyor.
+- 08:00–12:00 aralıksız çalışana 13 dk fazla mesai: öğle arası güne yayılıyordu; bugünün kullanılabilir süresi artık geçen dakika, en çok 540.
+- Şef operatör yükü çubuğu: fazla mesai çalışmanın içindeyken ikinci kez ekleniyordu.
+- "Ut05", "Ut5" ayrı makine sayılıyordu (paydaya boş makineler ekliyordu): `makineEtiketi` (js/state.js) hem raporda hem `tadilatAl` kaydında.
+- Operatör "Tamamlanan İş" mamul koduyla sayıyor, tadilatı katıyordu: artık iş emri no ile, tadilat ayrı.
+- Çizelge ve Kişi Bazlı toplu işte paya göre kısaltılmış `endTs`'i gösteriyordu: `entryGercekBitis`.
+- Vardiya şeridi / saat çizelgesi renkleri orana göre soldan diziyordu (gece gün sonundaki iş 00:00'dan yeşil): `renderGanttSegmentsHtml` artık
+  her aralığı kendi saatinde çizer; makine geçmişi penceresi de onu kullanır.
+
+**Ders.** Serbest metin kutusundan gelen makine adı kaydedilmeden `makineEtiketi`'nden geçsin. Zaman çizelgesi `endTs` değil `entryGercekBitis` kullanır.
+
+## 2026-12-22 — Rapor ekranları aynı şeyi farklı sayıyordu (beş hata)
+
+**Belirti.** Makine Bazlı'da C01 Kasım 1185 sa, %627 doluluk; Genel'de aynı makine 338 sa, %94. Duruş nedenlerinin toplamı
+1326 sa, duruş kartı 529 sa. Saha "Bugün Üretilen" 241 adet, gerçekte rotası biten 12 parça. FKK'dan iki kez geçen iş iki
+kat parça. Telefon saati ileri olan operatör Kişi Bazlı'yı çökertiyordu.
+
+**Sebep.** Makine Bazlı paralel işlerin süresini topluyordu; neden listeleri kaydın bütün duruşunu döneme kırpmadan alıyordu;
+Saha her operasyonun adedini topluyordu; tekrar kontrol kaydı yeni parti sanılıyordu; `days` boş gelebiliyordu.
+
+**Düzeltme.** Neden dökümü tek yerde: `durusNedenleri` / `analizDurusNedenleri` (js/verimlilik.js), toplamı = duruş kartı.
+Makine Bazlı süre birleşimi kullanır (`mbaBirlesikMs`). Biten parça `usBitenParca`: tekrar kontrol toplanmaz, ilk geçişten
+büyükse o esas alınır (2610050002: önce 1, sonra 5 → 5). Tersi de vardı: ilk kontrolde 8 onay + 2 revizyon olan işte yalnız
+son kontrolün 2 adedi sayılıyordu; önceki onaylar da eklenir, ilk kontrole giren adet tavandır (2610190005: 2 → 10).
+
+**Ders.** Bir rapor süreyi ya da adedi kendi toplamasın, ortak hesabı kullansın; yeni ekranın rakamını Genel ile kıyasla.
+
 ## 2026-12-22 — Gün Sonu'nda bekleyen diğer işlere gece ÇALIŞMA yazılıyordu
 
 **Belirti.** Kullanıcı: "gün sonu duruşunda süre saymaya devam ediyor". Doğrudan Gün Sonu verilen iş

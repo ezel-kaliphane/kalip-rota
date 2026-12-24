@@ -180,20 +180,12 @@ function renderAnalizSefLive(){
   const bugun = dateKey(Date.now());
   const dayStartMs = new Date(bugun+'T00:00:00').getTime(), dayEndMs = dayStartMs+86400000;
   const bugunEntries = liveEntries.filter(e => e.startTs < dayEndMs && (e.endTs||nowTick) >= dayStartMs);
-  const bugunDurusAgg = {};
-  collectDurusEvents(bugunEntries).forEach(ev=>{
-    if(isVerimlilikDisiDurus(ev.neden) || !Number.isFinite(ev.sureMs) || ev.sureMs<=0) return;
-    const overlap = msOverlap(ev.ts, ev.sureMs, dayStartMs, dayEndMs);
-    if(overlap<=0) return;
-    (bugunDurusAgg[ev.neden] ||= { ms:0, count:0 });
-    bugunDurusAgg[ev.neden].ms += overlap; bugunDurusAgg[ev.neden].count++;
-  });
-  const bugunList = Object.entries(bugunDurusAgg).map(([neden,v])=>({neden, ms:v.ms, count:v.count})).sort((a,b)=>b.ms-a.ms);
+  const bugunList = durusNedenleri(bugunEntries, dayStartMs, Math.min(dayEndMs, nowTick)).filter(n=>!isVerimlilikDisiDurus(n.neden)); // Saha ve Genel ile aynı hesap
   const bugunMax = Math.max(...bugunList.map(x=>x.ms), 1);
 
   const todayData = computeAnalizData(bugun, bugun, 'tumu');
   const opLoad = todayData.perOperator.slice(0,10);
-  const opMax = Math.max(...opLoad.map(o=>o.workMin+o.durusMin+o.overtimeMin), 1);
+  const opMax = Math.max(...opLoad.map(o=>o.workMin+o.durusMin), 1);
 
   const counter = (label, value, color) => `<div class="analiz-chart-box" style="display:flex;align-items:center;gap:12px">
     <span style="width:10px;height:10px;border-radius:50%;background:${color};flex-shrink:0"></span>
@@ -240,11 +232,11 @@ function renderAnalizSefLive(){
         <div style="display:grid;grid-template-columns:170px 1fr 110px;align-items:center;gap:12px;padding:6px 0">
           <div><div style="font-size:12.5px;font-weight:600">${esc(o.operatorName||o.operatorUsername)}</div><div class="mono" style="font-size:10.5px;color:var(--text-muted)">${esc(o.operatorUsername)} · ${o.machineCount} makine</div></div>
           <div style="display:flex;height:13px;border-radius:3px;overflow:hidden;background:var(--panel-alt)">
-            <div style="width:${Math.round(o.workMin/opMax*100)}%;background:var(--success)"></div>
+            <div style="width:${Math.round(Math.max(0,o.workMin-o.overtimeMin)/opMax*100)}%;background:var(--success)"></div>
             <div style="width:${Math.round(o.durusMin/opMax*100)}%;background:var(--warn)"></div>
             <div style="width:${Math.round(o.overtimeMin/opMax*100)}%;background:var(--accent)"></div>
           </div>
-          <div style="text-align:right" class="mono"><div style="font-size:12px">${fmtDur(o.workMin*60000)}</div>${o.overtimeMin>0?`<div style="font-size:10.5px;color:var(--accent)">+${fmtDur(o.overtimeMin*60000)} mesai</div>`:''}</div>
+          <div style="text-align:right" class="mono"><div style="font-size:12px">${fmtDur(o.workMin*60000)}</div>${o.overtimeMin>0?`<div style="font-size:10.5px;color:var(--accent)">${fmtDur(o.overtimeMin*60000)} mesai</div>`:''}</div>
         </div>`).join('')}
     </div>
   `;
@@ -258,7 +250,9 @@ function renderAnalizKisiBazli(){
   const dt = new Date(); dt.setHours(12,0,0,0); dt.setDate(dt.getDate()-analizKisiGun);
   const dayKey = dateKey(dt.getTime());
   const dayData = computeAnalizData(dayKey, dayKey, 'tumu');
-  const rows = dayData.perOperator;
+  /* Telefon saati ileride olan operatörün az önce başlattığı ilk iş "gelecekte" kalır: o gün için satırı (days) boştur
+     ve ekran hata verip açılmıyordu (22.12.2026). Saat yetişince kendiliğinden listeye girer. */
+  const rows = dayData.perOperator.filter(o=>o.days.length>0);
   if(analizKisiSecili && !rows.some(o=>o.operatorUsername===analizKisiSecili)) analizKisiSecili = null;
   if(!analizKisiSecili && rows.length>0) analizKisiSecili = rows[0].operatorUsername;
 
@@ -326,7 +320,7 @@ function renderAnalizKisiBazli(){
         <div style="font-size:11px;color:var(--text-muted);margin:2px 0 14px">${esc(dayLabel)} · saat saat hareket dökümü</div>
         ${entriesSorted.length===0 ? `<div style="color:var(--text-muted);font-size:12.5px">Bu günde kaydı yok.</div>` : entriesSorted.map(e=>{
           const baslangic = fmtDT(e.startTs).split(' ').pop();
-          const bitis = e.endTs ? fmtDT(e.endTs).split(' ').pop() : (e.status==='devam'?'devam ediyor':'—');
+          const bitis = e.endTs ? fmtDT(entryGercekBitis(e)).split(' ').pop() : (e.status==='devam'?'devam ediyor':'—');
           return `<div style="display:grid;grid-template-columns:110px 1fr 90px;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--border)">
             <div class="mono" style="font-size:12.5px;font-weight:600">${esc(baslangic)} – ${esc(bitis)}</div>
             <div>
@@ -467,8 +461,10 @@ function renderAnalizOperator(){
   }
 
   const allEntries = op.days.flatMap(d=>d.entries||[]);
-  const tamamlanan = new Set(allEntries.filter(e=>e.status==='tamamlandi').map(e=>e.isEmriNo||e.talepNo)).size;
-  const tadilatSayisi = allEntries.filter(e=>e._isTadilat).length;
+  /* İş emri numarasıyla bir kez; tadilat talebi ayrı (22.12.2026: mamul koduna göre sayılıyor, tadilat da katılıyordu) */
+  const biten = allEntries.filter(e=>e.status==='tamamlandi');
+  const tamamlanan = new Set(biten.filter(e=>!e._isTadilat).map(e=>String(e.talepNo||'').trim()||e.isEmriNo)).size;
+  const tadilatSayisi = new Set(biten.filter(e=>e._isTadilat).map(e=>e._tadilatId)).size;
 
   html += `<div class="analiz-chart-box" style="margin-bottom:14px">
       <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px">
@@ -485,7 +481,7 @@ function renderAnalizOperator(){
       <div class="analiz-chart-box"><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;font-weight:600">Net Çalışma</div><div class="mono" style="font-size:24px;font-weight:700;margin-top:6px;color:var(--success)">${fmtDur(op.workMin*60000)}</div></div>
       <div class="analiz-chart-box"><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;font-weight:600">Duruş</div><div class="mono" style="font-size:24px;font-weight:700;margin-top:6px;color:var(--warn)">${fmtDur(op.durusMin*60000)}</div></div>
       <div class="analiz-chart-box"><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;font-weight:600">Fazla Mesai</div><div class="mono" style="font-size:24px;font-weight:700;margin-top:6px;color:${op.overtimeMin>0?'var(--danger)':'var(--text-muted)'}">${op.overtimeMin>0?fmtDur(op.overtimeMin*60000):'—'}</div></div>
-      <div class="analiz-chart-box"><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;font-weight:600">Tamamlanan İş</div><div class="mono" style="font-size:24px;font-weight:700;margin-top:6px">${tamamlanan}${tadilatSayisi>0?` <span style="font-size:12px;color:var(--text-muted);font-weight:400">(${tadilatSayisi} tadilat)</span>`:''}</div></div>
+      <div class="analiz-chart-box"><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;font-weight:600">Tamamlanan İş</div><div class="mono" style="font-size:24px;font-weight:700;margin-top:6px">${tamamlanan}${tadilatSayisi>0?` <span style="font-size:12px;color:var(--text-muted);font-weight:400">iş emri · ${tadilatSayisi} tadilat</span>`:''}</div></div>
     </div>
     ${op.hasPhysicalAnomaly?`<div style="display:flex;align-items:center;gap:8px;background:var(--warn-soft);border:1px solid var(--warn-border);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12.5px;color:var(--warn)">${ico('alert',14)} Bu dönemde 20 saatten uzun kesintisiz çalışan bir kayıt var — muhtemelen gün sonunda kapatılmamış, aşağıdaki gün gün dökümde ${ico('alert',12)} işaretli günlere bak.</div>`:''}
   `;
@@ -512,12 +508,7 @@ function renderAnalizOperator(){
     </div>`;
   }
 
-  const durusByReason = {};
-  collectDurusEvents(allEntries).forEach(ev=>{
-    if(!Number.isFinite(ev.sureMs) || ev.sureMs<=0) return;
-    durusByReason[ev.neden] = (durusByReason[ev.neden]||0) + ev.sureMs;
-  });
-  const durusList = Object.entries(durusByReason).map(([neden,ms])=>({neden,ms})).sort((a,b)=>b.ms-a.ms);
+  const durusList = durusNedenleri(allEntries, ...analizPencere(data), e=>e.operatorUsername); // toplamı üstteki Duruş kutusuyla aynı
   const durusMax = Math.max(...durusList.map(d=>d.ms), 1);
 
   const machineAgg = {};
@@ -663,13 +654,12 @@ function renderAnalizSaha(){
   const uzun = uzunDurusluKayitlar();
   const machineRank = todayData.perMachine.slice().sort((a,b)=>b.verimlilik-a.verimlilik);
   const top5 = machineRank.slice(0,5);
-  const adetBugun = todayData.perMachine.reduce((s,m)=>s+m.entries.reduce((ss,e)=>ss+(Number(e.adet)||0),0),0);
-  const durusReasonToday = {};
-  collectDurusEvents(todayData.perMachine.flatMap(m=>m.entries)).forEach(ev=>{
-    if(!Number.isFinite(ev.sureMs)||ev.sureMs<=0) return;
-    durusReasonToday[ev.neden] = (durusReasonToday[ev.neden]||0) + ev.sureMs;
-  });
-  const topReason = Object.entries(durusReasonToday).sort((a,b)=>b[1]-a[1])[0];
+  /* Bugün rotası BİTEN parça (Genel'deki "Üretilen parça" ile aynı tanım). Eskiden bugüne değen her kaydın adedi
+     toplanıyordu: aynı parça her operasyonda yeniden, süren iş ve tadilat dahil (12 yerine 234). */
+  const bugunBas = new Date(bugun+'T00:00:00').getTime();
+  const bitenBugun = usIsEmirleri().filter(e=>e.endTs>=bugunBas && e.endTs<bugunBas+86400000);
+  const adetBugun = bitenBugun.reduce((s,e)=>s+rtSayi(e.adet),0);
+  const topReason = analizDurusNedenleri(todayData)[0];
   const verimColor = t.verimlilik>=70?'var(--success)':t.verimlilik>=40?'var(--warn)':'var(--danger)';
 
   return `<div style="padding:8px 4px">
@@ -695,12 +685,12 @@ function renderAnalizSaha(){
         <div class="analiz-chart-box" style="border-left:4px solid var(--accent);display:flex;flex-direction:column;justify-content:center">
           <div style="font-size:12.5px;color:var(--text-muted);text-transform:uppercase;letter-spacing:1px;font-weight:600">Bugün Üretilen</div>
           <div class="mono" style="font-size:44px;font-weight:700;margin-top:6px;color:var(--accent)">${adetBugun}</div>
-          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">adet</div>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">parça · rotası biten ${bitenBugun.length} iş emri</div>
         </div>
         <div class="analiz-chart-box" style="border-left:4px solid var(--danger);display:flex;flex-direction:column;justify-content:center">
           <div style="font-size:12.5px;color:var(--text-muted);text-transform:uppercase;letter-spacing:1px;font-weight:600">En Çok Duruş</div>
-          <div class="mono" style="font-size:26px;font-weight:700;margin-top:6px;color:var(--danger)">${topReason?fmtDur(topReason[1]):'—'}</div>
-          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${topReason?esc(topReason[0]):'bugün duruş yok'}</div>
+          <div class="mono" style="font-size:26px;font-weight:700;margin-top:6px;color:var(--danger)">${topReason?fmtDur(topReason.ms):'—'}</div>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${topReason?esc(topReason.neden):'bugün duruş yok'}</div>
         </div>
       </div>
     </div>
@@ -3933,12 +3923,8 @@ function renderAdmin(){
     const data = agVeri(analizFrom, analizTo, analizAtolyeFilter); // ortak önbellek (ui/analiz-genel.js) — tek slotlu computeAnalizData önbelleği önceki dönem çağrılarıyla takla atıyordu
     lastAnalizData = data; // initAnalizCharts (app.js) bunu kullanır — bkz. catalog.js'teki not
     const t = data.totals;
-    const durusReasonTotals = {};
-    collectDurusEvents(data.perMachine.flatMap(m=>m.entries)).forEach(ev=>{
-      if(!Number.isFinite(ev.sureMs) || ev.sureMs<=0) return; // NaN/undefined güvenli
-      durusReasonTotals[ev.neden] = (durusReasonTotals[ev.neden]||0) + ev.sureMs;
-    });
-    const durusEvents = collectDurusEvents(data.perMachine.flatMap(m=>m.entries)).filter(ev=>Number.isFinite(ev.sureMs) && ev.sureMs>0).sort((a,b)=>b.ts-a.ts);
+    const [donemBas, donemSon] = analizPencere(data);
+    const durusEvents = collectDurusEvents(data.perMachine.flatMap(m=>m.entries)).map(ev=>({...ev, sureMs: msOverlap(ev.ts, ev.sureMs, donemBas, donemSon)})).filter(ev=>Number.isFinite(ev.sureMs) && ev.sureMs>0).sort((a,b)=>b.ts-a.ts);
 
     const hasFilter = analizSelectedMachines.size>0;
     const filteredList = hasFilter ? data.perMachine.filter(m=>analizSelectedMachines.has(m.code)) : [];
@@ -3961,7 +3947,7 @@ function renderAdmin(){
     const dailyMax = Math.max(...dailyTrend.map(d=>d.workMin+d.durusMin), 1);
 
     // Duruş Pareto — kümülatif %80 eşiğine kadar olan nedenler kayıpların çoğunu üretiyor.
-    const paretoList = Object.entries(durusReasonTotals).map(([neden,ms])=>({neden,ms})).sort((a,b)=>b.ms-a.ms);
+    const paretoList = analizDurusNedenleri(data); // toplamı "Toplam Duruş" ile aynı
     const paretoTotalMs = paretoList.reduce((s,x)=>s+x.ms,0) || 1;
     let paretoCum = 0;
     const pareto = paretoList.map(x=>{

@@ -81,7 +81,7 @@ function taGunSaat(ts, d0){
 }
 /* Bir operasyonu Analiz'in süre fonksiyonlarına uyan kayda çevirir */
 function taOpKaydi(t, o){
-  return { id: 'ta_' + t.id + '_' + o.id, makine: o.makine, startTs: o.baslamaTs, endTs: o.bitisTs || null,
+  return { id: 'ta_' + t.id + '_' + o.id, makine: makineEtiketi(o.makine), startTs: o.baslamaTs, endTs: o.bitisTs || null,
     status: o.status === 'tamamlandi' ? 'tamamlandi' : (o.status === 'duruş' ? 'duruş' : 'devam'),
     duruşToplamMs: o.duruşToplamMs || 0, excludedMs: o.excludedMs || 0, duruşTs: o.duruşTs || null,
     durusLog: o.durusLog || null, excludedLog: o.excludedLog || null, operatorUsername: o.operatorUsername, operatorName: o.operatorName };
@@ -105,7 +105,7 @@ function taIsOzeti(t, simdi){
     adet: Math.round(Number(t.adet) || 0),
     parca: [t.uKodu, t.kisaAciklama].filter(Boolean).join(' · ') || '—',
     mamul: typeof uKoduMalzemeAdi === 'function' ? uKoduMalzemeAdi(t.uKodu) : '',
-    makineler: [...new Set(ops.map(o => String(o.makine || '').split(' · ')[0]).filter(Boolean))],
+    makineler: [...new Set(ops.map(o => makineEtiketi(o.makine).split(' · ')[0]).filter(Boolean))],
     yapanlar: [...new Set(ops.map(o => o.operatorName || o.operatorUsername).filter(Boolean))],
     acan: t.olusturanName || t.olusturanUsername || '—' };
 }

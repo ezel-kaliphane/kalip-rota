@@ -529,48 +529,23 @@ function renderMachineModal(){
   let ganttHtml = '';
   if(modalDateFilter){
     const gDayStartMs = new Date(modalDateFilter+'T00:00:00').getTime();
-    const gSegs = rows.map(e=>{
-      const endClip = e.endTs || nowTick;
-      const segStart = Math.max(e.startTs, gDayStartMs);
-      const segEndForSeg = Math.min(endClip, gDayStartMs+86400000);
-      const startMin = Math.max(0, (e.startTs - gDayStartMs)/60000);
-      const durMin = Math.max(1, (segEndForSeg - segStart)/60000);
-      const leftPct = Math.max(0, (startMin/1440)*100);
-      const widthPct = Math.min(100-leftPct, (durMin/1440)*100);
-      const totalMs = Math.max(0, segEndForSeg - segStart);
-      // DÜZELTME: Eskiden effectiveDurusMs/effectiveExcludedMs kaydın TÜM geçmişindeki
-      // (birden fazla günü kapsayan) toplam duruş/Gün Sonu süresini döndürüyordu — bu, tek bir
-      // günün küçük bir dilimine (totalMs) uygulanınca sonucu negatife düşürüp sıfırlıyordu
-      // (ör. dün akşam başlayıp bu sabah biten bir iş, bu sabahki gerçek çalışma saati bile
-      // "hiç çalışılmamış" gibi görünüyordu). Artık SADECE bu günün segmentine denk gelen
-      // duruş/Gün Sonu olayları (zaman damgalarına göre) hesaba katılıyor.
-      const durusMs = entryDurusEvents(e).reduce((s,ev)=>s+msOverlap(ev.ts, ev.sureMs, segStart, segEndForSeg), 0);
-      const exclMs = entryExcludedEvents(e).reduce((s,ev)=>s+msOverlap(ev.ts, ev.sureMs, segStart, segEndForSeg), 0);
-      const workMs = Math.max(0, totalMs - durusMs - exclMs);
-      const workPct = totalMs>0 ? Math.round(workMs/totalMs*100) : 0;
-      const durusPct = totalMs>0 ? Math.round(durusMs/totalMs*100) : 0;
-      return { e, leftPct, widthPct, workPct, durusPct };
-    });
     ganttHtml = `<div class="sec-h" style="margin-top:0">Saat Bazlı Zaman Çizelgesi (Gantt) — ${modalDateFilter}</div>
     <div style="margin-bottom:20px">
-      <div style="position:relative;height:16px;margin-bottom:4px">
+      <div style="position:relative;height:16px;margin:0 0 4px 98px">
         ${[0,3,6,9,12,15,18,21].map(h=>`<span style="position:absolute;left:${(h*60/1440)*100}%;font-size:10px;color:var(--text-muted);transform:translateX(-50%)">${String(h).padStart(2,'0')}:00</span>`).join('')}
       </div>
-      ${gSegs.length===0 ? `<div style="color:var(--text-muted);font-size:12.5px;padding:8px 0">Bu günde kayıt yok.</div>` : gSegs.map(({e,leftPct,widthPct,workPct,durusPct})=>`
+      ${rows.length===0 ? `<div style="color:var(--text-muted);font-size:12.5px;padding:8px 0">Bu günde kayıt yok.</div>` : rows.map(e=>`
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
           <div style="width:90px;font-size:11px;color:var(--text-muted);flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(e.isEmriNo||'')}">${esc(e.isEmriNo||'—')}</div>
           <div style="position:relative;flex:1;height:20px;background:var(--panel-alt);border-radius:4px;overflow:hidden">
-            <div style="position:absolute;left:${leftPct}%;width:${widthPct}%;height:100%;display:flex;border-radius:3px;overflow:hidden" title="${esc(e.operatorName||'')} · ${fmtDT(e.startTs)}${e.endTs?' - '+fmtDT(e.endTs):' (devam ediyor)'}">
-              <div style="width:${workPct}%;background:var(--success)"></div>
-              <div style="width:${durusPct}%;background:var(--warn)"></div>
-              <div style="flex:1;background:var(--text-faint, #3a4148)"></div>
-            </div>
+            ${renderGanttSegmentsHtml([e], gDayStartMs, gDayStartMs+86400000, x=>x.operatorName||'')}
           </div>
         </div>
       `).join('')}
       <div style="display:flex;gap:16px;font-size:11px;color:var(--text-muted);margin-top:6px">
         <span><span style="display:inline-block;width:10px;height:10px;background:var(--success);border-radius:2px;margin-right:4px"></span>Çalışma</span>
         <span><span style="display:inline-block;width:10px;height:10px;background:var(--warn);border-radius:2px;margin-right:4px"></span>Duruş</span>
+        <span><span style="display:inline-block;width:10px;height:10px;background:var(--text-faint, #3a4148);border-radius:2px;margin-right:4px"></span>Gün sonu / planlı mola</span>
       </div>
     </div>`;
   }

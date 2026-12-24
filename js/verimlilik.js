@@ -86,13 +86,42 @@ function entryDurusPencere(e, aStart, aEnd){
   if(!(en > s)) return 0;
   return araliklarKesit(olayAraliklari(entryDurusEvents(e)), s, en);
 }
+/* DURUŞ NEDENLERİ, DÖNEME KIRPILMIŞ (22.12.2026). Neden listeleri collectDurusEvents'in HAM sürelerini topluyordu:
+   döneme değen duruşun tamamı giriyordu (Saha'da bugün için "186 sa"), makine o sırada başka işte çalışsa da
+   sayılıyordu; toplam duruş 529 sa iken nedenler 1 326 sa ediyordu. Burada computeAnalizData'daki toplam duruşla
+   AYNI tanım: pencere içi, aynı makinede (ya da kişide) çalışılan süre düşülür, üst üste binen duruş bir kez —
+   en son başlayan nedene yazılır. Nedenlerin toplamı = toplam duruş. */
+function durusNedenleri(entries, w0, w1, anahtarFn){
+  const grup = {}, m = {};
+  new Set(entries).forEach(e => { (grup[anahtarFn ? anahtarFn(e) : e.makine] ||= []).push(e); });
+  Object.values(grup).forEach(l => {
+    let dolu = araliklariBirlestir(l.flatMap(e => entryNetAraliklar(e, w0, w1)));
+    const olay = l.flatMap(e => {
+      const s = Math.max(e.startTs, w0), en = Math.min(entryGercekBitis(e), w1);
+      return entryDurusEvents(e).map(ev => ({ neden: ev.neden, a: Math.max(ev.ts, s), b: Math.min(ev.ts + ev.sureMs, en), ts: ev.ts }));
+    }).filter(o => o.b > o.a).sort((x, y) => y.ts - x.ts);
+    olay.forEach(o => {
+      const ms = (o.b - o.a) - araliklarKesit(dolu, o.a, o.b);
+      if(!(ms > 0)) return;
+      const n = (m[o.neden] ||= { neden: o.neden, ms: 0, count: 0 });
+      n.ms += ms; n.count++;
+      dolu = araliklariBirlestir(dolu.concat([[o.a, o.b]]));
+    });
+  });
+  return Object.values(m).sort((x, y) => y.ms - x.ms);
+}
+/* computeAnalizData sonucunun penceresi ve makine bazında duruş nedenleri (sonuçla birlikte saklanır) */
+function analizPencere(data){ return [new Date(data.fromDate + 'T00:00:00').getTime(), Math.min(new Date(data.toDate + 'T00:00:00').getTime() + 864e5, nowTick)]; }
+function analizDurusNedenleri(data){
+  return data._durusNedenleri ||= durusNedenleri(data.perMachine.flatMap(m => m.entries), ...analizPencere(data));
+}
 function haftaIciMi(dk){ const g = new Date(dk + 'T12:00:00').getDay(); return g >= 1 && g <= 5; }
-/* Bir günün standart kullanılabilirliği (dk): hafta sonu 0; geçmiş hafta içi 540; bugün vardiyanın geçen kısmı */
+/* Bir günün standart kullanılabilirliği (dk): hafta sonu 0; geçmiş hafta içi 540; bugün vardiyada geçen dakika, en çok
+   540 (22.12.2026: eskiden öğle arası güne yayılıyordu; 08:00–12:00 aralıksız çalışana 13 dk sahte fazla mesai yazıyordu) */
 function gunKullanilabilirDk(dk){
   if(!haftaIciMi(dk)) return 0;
   const bas = new Date(dk + 'T00:00:00').getTime() + VARDIYA_BAS_DK * 60000;
-  const gecen = Math.max(0, Math.min(570 * 60000, nowTick - bas));
-  return Math.round(WORKDAY_MINUTES * gecen / (570 * 60000));
+  return Math.max(0, Math.min(WORKDAY_MINUTES, Math.round((nowTick - bas) / 60000)));
 }
 /* Fazla mesai = vardiya (08:00–17:30) DIŞINDAKİ net çalışma + vardiya içinde 540 dk'yı aşan kısım
    (öğle arasında da çalışan makine); hafta sonu tüm net çalışma. Böylece çalışma hiçbir zaman
@@ -104,7 +133,7 @@ function gunFazlaMesaiMs(dk, araliklar){
   if(!haftaIciMi(dk)) return toplam;
   const d0 = new Date(dk + 'T00:00:00').getTime();
   const ic = araliklarKesit(araliklar, d0 + VARDIYA_BAS_DK * 60000, d0 + WORKDAY_END_MINUTE * 60000);
-  return (toplam - ic) + Math.max(0, ic - gunKullanilabilirDk(dk) * 60000);
+  return (toplam - ic) + Math.max(0, ic - WORKDAY_MINUTES * 60000);
 }
 /* Kapatılmamış kayıt şüphesi: kaydın kesintisiz NET çalışması 20 saati aşıyor (gün sonu da duruş da
    yok). Gece kendi kendine çalışan makinelerin 12–16 saatlik normal koşuları uyarı vermez. */

@@ -40,11 +40,16 @@ function mbaPencere(bas, bit){
 function mbaKayitlari(code, d0, d1){
   return machineDetailAllRows(code).filter(e => e.startTs < d1 && entryGercekBitis(e) > d0).map(e => {
     const bitis = entryGercekBitis(e), acik = e.status === 'devam' || e.status === 'duruş';
-    return { e, netMs: araliklarToplam(entryNetAraliklar(e, d0, d1)), durusMs: entryDurusPencere(e, d0, d1),
+    const ara = entryNetAraliklar(e, d0, d1);
+    return { e, ara, netMs: araliklarToplam(ara), durusMs: entryDurusPencere(e, d0, d1),
       adet: Math.round(Number(e.adet) || 0), acik, bitti: e.status === 'tamamlandi' && bitis > d0 && bitis <= d1,
       tasti: e.startTs < d0 || bitis > d1 };
   });
 }
+/* MAKİNE SÜRESİ (22.12.2026): aynı anda yürüyen işler (çoklu iş emri, paralel kayıt) makineyi BİR KEZ meşgul eder.
+   Eskiden kayıt süreleri toplanıyordu: C01 Kasım 1 186 sa / %627 (Genel: 339 sa / %94). Tek işin süresi kendi
+   satırında durur; makine toplamı birleşimden gelir. */
+function mbaBirlesikMs(kayitlar){ return araliklarToplam(araliklariBirlestir(kayitlar.flatMap(k => k.ara))); }
 function mbaGrupAnahtari(e){ return e._isTadilat ? 'T:' + (e._tadilatId || e.isEmriNo) : 'U:' + (e.talepNo || '') + '|' + (e.isEmriNo || ''); }
 function mbaMamulAdi(e){
   if(e._isTadilat) return e.aciklama || e.malzemeCinsi || 'Tadilat';
@@ -61,7 +66,7 @@ function mbaGruplar(kayitlar){
   const m = new Map();
   kayitlar.forEach(k => { const a = mbaGrupAnahtari(k.e); (m.get(a) || m.set(a, []).get(a)).push(k); });
   return [...m.entries()].map(([anahtar, l]) => {
-    const e0 = l[0].e, netMs = l.reduce((t, k) => t + k.netMs, 0), adet = mbaGrupAdet(l);
+    const e0 = l[0].e, netMs = mbaBirlesikMs(l), adet = mbaGrupAdet(l);
     return { anahtar, kayitlar: l.sort((a, b) => a.e.startTs - b.e.startTs), tadilat: !!e0._isTadilat,
       no: e0._isTadilat ? (e0.isEmriNo || '') : (e0.talepNo || e0.isEmriNo || ''), uKodu: e0._isTadilat ? '' : (e0.isEmriNo || ''),
       ad: mbaMamulAdi(e0), operatorler: [...new Set(l.map(k => k.e.operatorName || k.e.operatorUsername).filter(Boolean))],
@@ -78,12 +83,13 @@ function mbaGunluk(kayitlar, bas, bit){
   return gunler.map(g => {
     const [g0, g1] = mbaPencere(g, g);
     const l = kayitlar.filter(k => k.e.startTs < g1 && entryGercekBitis(k.e) > g0);
-    const netMs = l.reduce((t, k) => t + araliklarToplam(entryNetAraliklar(k.e, g0, g1)), 0);
-    const durusMs = l.reduce((t, k) => t + entryDurusPencere(k.e, g0, g1), 0);
+    const ara = araliklariBirlestir(l.flatMap(k => entryNetAraliklar(k.e, g0, g1))), netMs = araliklarToplam(ara);
+    const durusMs = durusNedenleri(l.map(k => k.e), g0, g1).reduce((t, n) => t + n.ms, 0);
+    const mesaiDk = gunFazlaMesaiMs(g, ara) / 6e4;   // Genel'deki verimlilikle aynı payda: mesai + fazla mesai
     const biten = l.filter(k => k.e.status === 'tamamlandi' && entryGercekBitis(k.e) > g0 && entryGercekBitis(k.e) <= g1);
     const kul = typeof gunKullanilabilirDk === 'function' ? gunKullanilabilirDk(g) : (haftaIciMi(g) ? WORKDAY_MINUTES : 0);
     return { g, kayit: l.length, isSayisi: new Set(l.map(k => mbaGrupAnahtari(k.e))).size, bitenAdet: biten.reduce((t, k) => t + k.adet, 0),
-      netMs, durusMs, kulDk: kul, doluluk: kul > 0 ? Math.round(netMs / 6e4 / kul * 100) : null };
+      netMs, durusMs, kulDk: kul, mesaiDk, doluluk: kul > 0 ? Math.round(netMs / 6e4 / (kul + mesaiDk) * 100) : null };
   }).filter(x => x.kayit > 0 || x.kulDk > 0);
 }
 function mbaDurumHtml(x){
@@ -107,7 +113,7 @@ function mbaSetArama(v){ mbaArama = v; render(); setTimeout(() => { const el = d
 function mbaOzet(code, d0, d1){
   const k = mbaKayitlari(code, d0, d1), g = mbaGruplar(k);
   return { kayit: k.length, is: g.filter(x => !x.tadilat).length, tad: g.filter(x => x.tadilat).length,
-    adet: g.filter(x => !x.tadilat).reduce((t, x) => t + x.adet, 0), netMs: k.reduce((t, x) => t + x.netMs, 0),
+    adet: g.filter(x => !x.tadilat).reduce((t, x) => t + x.adet, 0), netMs: mbaBirlesikMs(k),
     acik: k.some(x => x.acik && x.e.status === 'devam') };
 }
 function mbaTarihCubugu(bas, bit){
@@ -161,10 +167,12 @@ function renderAnalizMakineBazli(){
   /* ---------- 2) Seçili makinenin detayı ---------- */
   const m = makineler.find(x => x.code === mbaMakine);
   const kayitlar = mbaKayitlari(m.code, d0, d1), gruplar = mbaGruplar(kayitlar), gunluk = mbaGunluk(kayitlar, bas, bit);
-  const netMs = kayitlar.reduce((t, k) => t + k.netMs, 0), durusMs = kayitlar.reduce((t, k) => t + k.durusMs, 0);
+  const nedenler = durusNedenleri(kayitlar.map(k => k.e), d0, d1);
+  const netMs = mbaBirlesikMs(kayitlar), durusMs = nedenler.reduce((t, n) => t + n.ms, 0);
+  const paralel = kayitlar.reduce((t, k) => t + k.netMs, 0) - netMs > 6e4;
   const uretim = gruplar.filter(x => !x.tadilat), tadilat = gruplar.filter(x => x.tadilat);
   const adet = uretim.reduce((t, x) => t + x.adet, 0), tadAdet = tadilat.reduce((t, x) => t + x.adet, 0);
-  const kulDk = gunluk.reduce((t, x) => t + x.kulDk, 0), doluluk = kulDk > 0 ? Math.round(netMs / 6e4 / kulDk * 100) : null;
+  const kulDk = gunluk.reduce((t, x) => t + x.kulDk + x.mesaiDk, 0), doluluk = kulDk > 0 ? Math.round(netMs / 6e4 / kulDk * 100) : null;
   const operatorler = [...new Set(kayitlar.map(k => k.e.operatorName || k.e.operatorUsername).filter(Boolean))];
   const enUzun = uretim.slice().sort((a, b) => b.netMs - a.netMs)[0];
   const isler = [uretim.length ? `<b>${uretim.length}</b> iş emri (<b>${ogAdetYazi(adet)}</b> adet)` : '', tadilat.length ? `<b>${tadilat.length}</b> tadilat (${ogAdetYazi(tadAdet)} adet)` : ''].filter(Boolean).join(' ve ');
@@ -209,7 +217,7 @@ function renderAnalizMakineBazli(){
     </tr>${acik ? x.kayitlar.map(k => mbaKayitSatiri(k, true)).join('') : ''}`;
   }).join('') : `<tr><td colspan="11" class="og-bos">Bu aralıkta iş yok.</td></tr>`}
   </tbody></table></div>
-  ${gruplar.some(x => x.tasti) ? `<div class="mba-alt" style="margin-top:6px">* İş seçilen aralığın dışına taşıyor; net süre yalnız aralık içindeki kısım.</div>` : ''}</div>`;
+  ${gruplar.some(x => x.tasti) ? `<div class="mba-alt" style="margin-top:6px">* İş seçilen aralığın dışına taşıyor; net süre yalnız aralık içindeki kısım.</div>` : ''}${paralel ? `<div class="mba-alt" style="margin-top:6px">Bu makinede aynı anda birden çok iş yürüdü: satırların toplamı makinenin net çalışmasından fazla olabilir; üstteki toplam aynı anı bir kez sayar.</div>` : ''}</div>`;
 
   const gunTablo = gunluk.filter(x => x.kayit).length > 1 ? `<div class="mba-bolum"><div class="mba-bolum-bas"><b>Günlük döküm</b></div>
   <div class="table-wrap mba-tablo" style="padding:0"><table><thead><tr><th>Gün</th><th class="sag">Kayıt</th><th class="sag">İş emri</th><th class="sag">Biten adet</th><th class="sag">Net</th><th class="sag">Duruş</th><th class="sag">Doluluk</th></tr></thead><tbody>
@@ -230,7 +238,7 @@ function renderAnalizMakineBazli(){
   </tr></thead><tbody>${sirali.slice((sayfa - 1) * MBA_SAYFA, sayfa * MBA_SAYFA).map(k => mbaKayitSatiri(k, false)).join('')}</tbody></table></div>
   ${toplamSayfa > 1 ? `<div class="mba-sayfa">${Array.from({ length: toplamSayfa }, (_, n) => n + 1).map(n => `<button class="chip ${n === sayfa ? 'active' : ''}" onclick="mbaSayfaGit(${n})">${n}</button>`).join('')}</div>` : ''}</div>` : '';
 
-  const durus = kayitlar.length && typeof renderDurusBreakdown === 'function' ? renderDurusBreakdown(kayitlar.map(k => k.e)) : '';
+  const durus = kayitlar.length && typeof renderDurusBreakdown === 'function' ? renderDurusBreakdown(null, nedenler) : '';
   return `<div class="mba-wrap">${tarih}${bas_}<div class="og-cumle">${cumle}</div>${kayitlar.length ? kutular : ''}${isTablo}${durus}${gunTablo}${kayitTablo}</div>${iyModal}`;
 }
 function mbaKayitSatiri(k, ic){

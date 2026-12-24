@@ -64,11 +64,37 @@ function renderMalzemeAramaModal(){
 // (analizSubTab==='kisi') birbirinden bağımsız aynı çizim mantığını tekrarlamasın diye tek
 // yerden. Her segment kendi içinde çalışma (yeşil) / duruş (sarı) / hariç tutulan
 // (gün sonu + planlı mola, nötr gri)
-// oranına göre renkleniyor; segmentin OLMADIĞI boşluklar track'in kendi arka planıyla
+// gerçek saatlerine göre renkleniyor; segmentin OLMADIĞI boşluklar track'in kendi arka planıyla
 // (var(--panel-alt)) otomatik olarak "boşta" gibi görünür, ayrıca renklendirmeye gerek yok.
+/* GERÇEK SAATLER (22.12.2026): her kayıt tek parça çizilip renkler ORANA göre soldan diziliyordu (önce çalışma, sonra
+   duruş, sonra gün sonu). Dünden açık kalan iş 00:00'dan itibaren yeşil görünüyordu; oysa gece gün sonuydu, çalışma
+   08:04'te başlamıştı. Artık her çalışma / duruş / gün sonu aralığı kendi saatinde. Üst üste binen kayıtlarda çalışma
+   üstte, sonra duruş, en altta gün sonu — toplamlardaki kuralla aynı. */
 function renderGanttSegmentsHtml(entries, dayStartMs, rangeEndMs, titleFn){
+  const w1 = Math.min(rangeEndMs, dayStartMs+86400000);
+  const parcalar = [], saatsiz = [];
+  entries.forEach(e=>{
+    /* Olay saati yazılmamış eski kayıt: yeri bilinmiyor, eski oransal çizim kalır (en alt katman) */
+    const logVar = k => Array.isArray(e[k]) && e[k].length>0;
+    if(((e.duruşToplamMs||0)>0 && !logVar('durusLog')) || ((e.excludedMs||0)>0 && !logVar('excludedLog'))){ saatsiz.push(e); return; }
+    const s = Math.max(e.startTs, dayStartMs), en = Math.min(entryGercekBitis(e), w1);
+    if(en <= s) return;
+    const kes = evs => olayAraliklari(evs).map(([a,b])=>[Math.max(a,s), Math.min(b,en)]).filter(([a,b])=>b>a);
+    const ekle = (l, kat, renk, ad) => l.forEach(([a,b])=>parcalar.push({ e, a, b, kat, renk, ad }));
+    ekle(kes(entryExcludedEvents(e)), 0, 'var(--text-faint, #3a4148)', 'Gün sonu / planlı mola');
+    ekle(kes(entryDurusEvents(e)), 1, 'var(--warn)', 'Duruş');
+    ekle(entryNetAraliklar(e, dayStartMs, w1), 2, 'var(--success)', 'Çalışma');
+  });
+  return ganttOransalHtml(saatsiz, dayStartMs, rangeEndMs, titleFn) + parcalar.sort((x,y)=>x.kat-y.kat).map(p=>{
+    const sol = (p.a-dayStartMs)/864e5*100, en = Math.min(100-sol, Math.max(60000, p.b-p.a)/864e5*100);
+    const baslik = titleFn ? titleFn(p.e) : `${p.e.isEmriNo||p.e.talepNo||''} · ${p.e.makine||''}`;
+    return `<div class="analiz-gantt-seg" style="left:${sol}%;width:${en}%;background:${p.renk};border-radius:0" title="${esc(baslik)} · ${p.ad} · ${fmtDT(p.a)}–${!p.e.endTs && p.b>=nowTick?'şu an':fmtDT(p.b)}"></div>`;
+  }).join('');
+}
+function ganttOransalHtml(entries, dayStartMs, rangeEndMs, titleFn){
   return entries.map(e=>{
-    const endClip = Math.min(e.endTs || nowTick, rangeEndMs);
+    const gercekBitis = entryGercekBitis(e);   // toplu işte üyenin endTs'i paya göre kısaltılmış — çizelge gerçek bitişi gösterir
+    const endClip = Math.min(gercekBitis, rangeEndMs);
     const segStart = Math.max(e.startTs, dayStartMs);
     const segEndForSeg = Math.min(endClip, dayStartMs+86400000);
     if(segEndForSeg <= segStart) return '';
@@ -110,13 +136,15 @@ function renderGanttSegmentsHtml(entries, dayStartMs, rangeEndMs, titleFn){
     else if(durusPct>=99) bg = 'var(--warn)';
     else bg = `linear-gradient(to right, var(--success) 0%, var(--success) ${workPct}%, var(--warn) ${workPct}%, var(--warn) ${workPct+durusPct}%, var(--text-faint, #3a4148) ${workPct+durusPct}%, var(--text-faint, #3a4148) 100%)`;
     const titleTxt = titleFn ? titleFn(e) : `${e.isEmriNo||e.talepNo||''} · ${e.makine||''}`;
-    return `<div class="analiz-gantt-seg" style="left:${leftPct}%;width:${widthPct}%;background:${bg}" title="${esc(titleTxt)} · ${fmtDT(e.startTs)}–${e.endTs?fmtDT(e.endTs):'şu an'}"></div>`;
+    return `<div class="analiz-gantt-seg" style="left:${leftPct}%;width:${widthPct}%;background:${bg}" title="${esc(titleTxt)} · ${fmtDT(e.startTs)}–${e.endTs?fmtDT(gercekBitis):'şu an'}"></div>`;
   }).join('');
 }
 
-function renderDurusBreakdown(entries){
+/* nedenler verilirse (durusNedenleri çıktısı) döneme kırpılmış süreler gösterilir; yoksa kayıtların tamamı. */
+function renderDurusBreakdown(entries, nedenler){
   const byReason = {};
-  collectDurusEvents(entries).forEach(ev=>{
+  if(nedenler) nedenler.forEach(n=>{ byReason[n.neden] = n.ms; });
+  else collectDurusEvents(entries).forEach(ev=>{
     if(!Number.isFinite(ev.sureMs) || ev.sureMs<=0) return; // NaN/undefined güvenli — eski/bozuk bir kayıt varsa sessizce atla, "NaN sa NaN dk" göstermesin
     byReason[ev.neden] = (byReason[ev.neden]||0) + ev.sureMs;
   });

@@ -1329,3 +1329,122 @@ test('Gün Sonu: bekleyen diğer iş/tadilat sabah uyanınca gece çalışma say
     A.ata('STATE.entries', eski.E); A.ata('tadilatlar', eski.TD); A.ata('durusReasonSel', ''); A.calistir('nowTick = Date.now()');
   }
 });
+
+/* ==================== RAPOR EKRANLARI (22.12.2026 incelemesi) ==================== */
+test('Makine Bazlı: aynı anda yürüyen işler makineyi bir kez meşgul eder — süre, doluluk ve duruş Genel ile aynı', () => {
+  const { code: kod, name } = A.calistir('allMachines()')[0], M = `${kod} · ${name}`, g = '2026-10-05';
+  kayitlar([
+    { makine: M, talepNo: 'T1', startTs: ts(g + ' 08:00'), endTs: ts(g + ' 18:30') },
+    { makine: M, talepNo: 'T2', isEmriNo: 'UC2', startTs: ts(g + ' 08:00'), endTs: ts(g + ' 18:30') },
+    { makine: M, talepNo: 'T3', isEmriNo: 'UC3', startTs: ts('2026-10-06 08:00'), endTs: ts('2026-10-06 12:00'),
+      duruşToplamMs: SA, durusLog: [{ ts: ts('2026-10-06 09:00'), neden: 'Arıza / Bakım', sureMs: SA }] }]);
+  const [d0, d1] = A.ctx.mbaPencere(g, '2026-10-06'), k = A.ctx.mbaKayitlari(kod, d0, d1);
+  const genel = makine(analiz(g, '2026-10-06'), kod), gun = A.ctx.mbaGunluk(k, g, '2026-10-06');
+  assert.equal(A.ctx.mbaBirlesikMs(k) / DK, 630 + 180);
+  assert.equal(A.ctx.mbaOzet(kod, d0, d1).netMs / DK, genel.workMin);
+  const payda = gun.reduce((t, x) => t + x.kulDk + x.mesaiDk, 0);
+  assert.equal(payda, genel.availMin);
+  assert.ok(gun.every(x => x.doluluk <= 100));
+  assert.equal(gun.reduce((t, x) => t + x.durusMs, 0) / DK, genel.durusMin);
+});
+
+test('duruş nedenleri: döneme kırpılır, makine başka işte çalışırken sayılmaz, toplamı = toplam duruş', () => {
+  kayitlar([
+    { makine: 'UT04 · Torna', startTs: ts('2026-10-05 08:00'), endTs: ts('2026-10-07 12:00'), duruşToplamMs: 48 * SA,
+      durusLog: [{ ts: ts('2026-10-05 10:00'), neden: 'Farklı İş Emrine Geçiş', sureMs: 48 * SA }] },
+    { makine: 'UT04 · Torna', talepNo: 'T2', isEmriNo: 'UC2', startTs: ts('2026-10-06 08:00'), endTs: ts('2026-10-06 18:00'), duruşToplamMs: 2 * SA,
+      durusLog: [{ ts: ts('2026-10-06 10:00'), neden: 'Arıza / Bakım', sureMs: 2 * SA }] }]);
+  const d = analiz('2026-10-06', '2026-10-06'), n = A.ctx.analizDurusNedenleri(d), ms = x => (n.find(y => y.neden === x) || {}).ms / SA;
+  assert.equal(ms('Farklı İş Emrine Geçiş'), 14, '48 saat değil: günün 24 saati − diğer işin 10 saati');
+  assert.equal(ms('Arıza / Bakım'), 2, 'üst üste binen duruş son başlayan nedene, bir kez');
+  assert.equal(n.reduce((t, x) => t + x.ms, 0) / DK, d.totals.durusMin);
+});
+
+test('biten iş emri: FKK tekrar kontrolü parçayı ikiye katlamaz, gerçek partiler toplanır', () => {
+  const F = 'FKK · Final Kalite Kontrol', T = 'UT04 · Torna';
+  const parca = (...l) => { kayitlar(l.map((x, i) => ({ startTs: ts('2026-10-05 08:00') + i * SA, endTs: ts('2026-10-05 08:30') + i * SA, ...x }))); return A.ctx.usIsEmirleri()[0].adet; };
+  const son = (adet, no) => ({ makine: F, adet, sonOperasyon: true, ...(no ? { kalite: { kontrolNo: no } } : {}) });
+  assert.equal(parca({ makine: T, adet: '8' }, son('8', 1), son('8', 2)), 8);
+  assert.equal(parca({ makine: T, adet: '10' }, son('10', 1), son('2', 2)), 10, '2 parça revizyondan döndü');
+  assert.equal(parca({ makine: T, adet: '12' }, son('1', 1), son('5', 2)), 5, 'ikinci kontrole daha çok parça girdi');
+  const kismi = (adet, no, onay, bitti) => ({ makine: F, adet: String(adet), sonOperasyon: !!bitti, kalite: { kontrolNo: no, kontrolAdet: adet, dagilim: { onay, red: adet - onay, revizyon: adet - onay } } });
+  assert.equal(parca({ makine: T, adet: '10' }, kismi(10, 1, 8), kismi(2, 2, 2, true)), 10, 'ilk kontrolde 8 onay, 2 revizyondan döndü');
+  assert.equal(parca({ makine: T, adet: '3' }, kismi(3, 1, 2), kismi(3, 2, 3, true)), 3, 'ikinci kontrole hepsi girdi');
+  assert.equal(parca({ makine: T, adet: '3' }, kismi(3, 1, 1), kismi(1, 2, 1, true)), 2, 'revizyondaki 1 parça henüz dönmedi');
+  assert.equal(parca({ makine: T, adet: '10' }, kismi(10, 1, 4), kismi(6, 2, 3), kismi(3, 3, 3, true)), 10, 'üç turda biten');
+  assert.equal(parca({ makine: T, adet: '10' }, son('10'), son('10')), 10, 'kontrol no yok (eski kayıt)');
+  assert.equal(parca({ makine: T, adet: '10' }, son('5', 1), son('5', 1)), 10, 'iki parti');
+  assert.equal(parca({ makine: 'TES01 · Testere', adet: '1' }, { makine: T, adet: '5' }, { makine: T, adet: '5' }, son('5', 1), son('5', 1)), 10, 'kesimden sonra çoğalan');
+});
+
+test('Saha Ekranı: "Bugün Üretilen" rotası biten parça; Kişi Bazlı ileri saatli telefonla da açılır', () => {
+  const eskiS = A.calistir('session'), simdi = Date.now(), gun = new Date(simdi); gun.setHours(0, 0, 0, 0);
+  try{
+    const b = gun.getTime();
+    kayitlar([{ makine: 'UT04 · Torna', adet: '7', startTs: b, endTs: b + 1 }, { makine: 'UT05 · Torna', adet: '7', sonOperasyon: true, startTs: b + 1, endTs: b + 2 },
+      { makine: 'UT05 · Torna', talepNo: 'T2', isEmriNo: 'UC2', adet: '50', status: 'devam', startTs: b + 2, endTs: null }]);
+    A.ata('nowTick', Math.max(simdi, b + 1000));
+    const h = A.ctx.renderAnalizSaha();
+    assert.match(h, /">7<\/div>\s*<div[^>]*>parça · rotası biten 1 iş emri/);
+    kayitlar([{ makine: 'UT04 · Torna', status: 'devam', startTs: simdi + 5000, endTs: null }]);
+    A.ata('nowTick', simdi);
+    assert.doesNotThrow(() => A.ctx.renderAnalizKisiBazli());
+  } finally { A.ata('session', eskiS); A.ata('STATE.entries', {}); A.calistir('nowTick = Date.now()'); }
+});
+
+test('elle yazılmış tadilat makinesi listedeki makineye yazılır, belirsiz olan aynen kalır', () => {
+  const eskiX = A.calistir('extraMachines'), eskiT = A.calistir('tadilatlar');
+  try{
+    A.ata('extraMachines', { ZX04: { name: 'Torna' }, ZX05: { name: 'Torna' } });
+    const f = A.ctx.makineEtiketi;
+    for(const x of ['Zx04', 'zx4', 'Zx.04Torna', 'ZX04 · Torna ', 'ZX04 · Torna']) assert.equal(f(x), 'ZX04 · Torna', x);
+    for(const x of ['Zx', 'Tor', 'Yüzey taşlama', 'Zx09', '']) assert.equal(f(x), x);
+    A.ata('tadilatlar', { t1: { uKodu: 'U1', operasyonlar: { a: { makine: 'Zx05', baslamaTs: 1, bitisTs: 2, status: 'tamamlandi' } } } });
+    assert.equal(A.ctx.buildTadilatSynthetic()[0].makine, 'ZX05 · Torna');
+  } finally { A.ata('extraMachines', eskiX); A.ata('tadilatlar', eskiT); }
+});
+
+test('öğleden önce aralıksız çalışana sahte fazla mesai yazılmaz; gün sonunda gerçek mesai kalır', () => {
+  const eski = A.calistir('nowTick');
+  try{
+    kayitlar([{ makine: 'UT04 · Torna', status: 'devam', startTs: ts('2026-10-05 08:00'), endTs: null }]);
+    A.ata('nowTick', ts('2026-10-05 12:00'));
+    let o = op(analiz('2026-10-05', '2026-10-05'));
+    assert.equal(o.overtimeMin, 0); assert.equal(o.verimlilik, 100);
+    A.ata('nowTick', ts('2026-10-05 19:30'));
+    o = op(analiz('2026-10-05', '2026-10-05'));
+    assert.equal(o.overtimeMin, 150, '2 saat akşam + 30 dk öğle arası'); assert.equal(o.availMin, 690);
+  } finally { A.ata('nowTick', eski); }
+});
+
+test('tadilat işlem süresi: Başlat ve Bitir art arda basılanlar ortancaya girmez', () => {
+  const t = (id, dk) => ({ id, adet: 1, atolye: 'tadilat', operasyonlar: { a: { makine: 'X', baslamaTs: 1e6, bitisTs: 1e6 + dk * DK, status: 'tamamlandi', sonOperasyon: true } } });
+  const o = A.ctx.rtOzet([t('a', 0.1), t('b', 0.2), t('c', 0.1), t('d', 20), t('e', 30)]);
+  assert.equal(o.anlik, 3); assert.equal(o.netTad, 25); assert.equal(o.talep, 5);
+});
+
+test('bekleme: iki operasyon arası sıradaki makineye yazılır, fason ve üst üste binen kayıt bekleme değil', () => {
+  const eskiF = A.calistir('fasonMachines');
+  try{
+    A.ata('fasonMachines', { FII01: true });
+    const g = d => ts(`2026-10-${d} 08:00`);
+    kayitlar([
+      { makine: 'TES01 · Testere', isEmriNo: 'UC1_ZARF', startTs: g('05'), endTs: g('06') },
+      { makine: 'C01 · CNC', isEmriNo: 'UC1_ELMAS', startTs: g('05'), endTs: g('07') },
+      { makine: 'FII01 · Isıl', startTs: g('09'), endTs: g('12') },
+      { makine: 'UT04 · Torna', startTs: g('15'), endTs: g('16'), sonOperasyon: true }]);
+    const o = A.ctx.bkOzet(A.ctx.usIsEmirleri()), G = 24 * SA;
+    assert.equal(o.toplamMs / G, 11); assert.equal(o.islemMs / G, 3); assert.equal(o.fasonMs / G, 3); assert.equal(o.beklemeMs / G, 5);
+    assert.equal(o.makineler.map(m => m.kod + m.ms / G).join(), 'UT043,FII012');
+    assert.equal(o.makineler[0].l[0].once, 'FII01');
+  } finally { A.ata('fasonMachines', eskiF); }
+});
+
+test('vardiya şeridi gerçek saatlere göre: dünden açık iş gece yeşil görünmez', () => {
+  const gun = ts('2026-10-06 00:00'), dk = x => (ts('2026-10-06 ' + x) - gun) / DK;
+  const e = { isEmriNo: 'UC1', makine: 'PT01', status: 'tamamlandi', startTs: ts('2026-10-05 16:00'), endTs: ts('2026-10-06 15:00'), duruşToplamMs: SA, excludedMs: 14.5 * SA,
+    excludedLog: [{ ts: ts('2026-10-05 17:30'), sureMs: 14.5 * SA, neden: A.ctx.GUN_SONU_REASON }], durusLog: [{ ts: ts('2026-10-06 10:00'), sureMs: SA, neden: 'Arıza / Bakım' }] };
+  const h = A.ctx.renderGanttSegmentsHtml([e], gun, gun + 24 * SA);
+  const p = [...h.matchAll(/left:([\d.]+)%;width:([\d.]+)%;background:var\(--([\w-]+)/g)].map(m => [m[3], Math.round(m[1] * 14.4), Math.round(m[2] * 14.4)]);
+  assert.deepEqual(p, [['text-faint', 0, dk('08:00')], ['warn', dk('10:00'), 60], ['success', dk('08:00'), 120], ['success', dk('11:00'), 240]]);
+});

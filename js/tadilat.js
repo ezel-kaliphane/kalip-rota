@@ -469,6 +469,7 @@ function cancelTadilatInterrupt(){
 function tadilatAl(tadilatId, makine){
   const t = tadilatlar[tadilatId]; if(!t || !tadilatBekliyorMu(t)){ toast('Bu talep şu an müsait değil'); return; }
   if(!makine){ toast('Hangi makinede yapacağını seç'); return; }
+  makine = makineEtiketi(makine);   // elle "Ut05" yazılsa da listedeki makine olarak kaydedilir
   // Kaynak önceliği: önce operatörün "Tadilat duruşu" ile duraklattığı BAŞKA bir tadilat var mı
   // bak (iç içe kesinti zinciri) — yoksa madde 3/4'teki gibi duraklattığı bir üretim işine bak.
   const kaynakTad = myActiveTadilatSession();

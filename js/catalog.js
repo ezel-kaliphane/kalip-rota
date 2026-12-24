@@ -1069,14 +1069,14 @@ function setAnalizPreset(days){
 // grafiği tadilat duruşlarını hiç görmüyordu. Artık operasyonun gerçek duruş verisi (ve o an
 // hâlâ duruşta olma durumu) korunuyor.
 function buildTadilatSynthetic(){
-  const out = [];
+  const out = [], etiket = {};
   tadilatArray().forEach(t=>{
     if(t.testKaydi) return; // test kaydı (05.10.2026 işaretlendi) — hiçbir analize girmez
     let ilkOpYazildi = false;
     tadilatOperasyonlarArray(t).forEach(o=>{
       if(!o.makine || !o.baslamaTs) return;
       out.push({
-        makine: o.makine, startTs: o.baslamaTs, endTs: o.bitisTs || null,
+        makine: (etiket[o.makine] ||= makineEtiketi(o.makine)), startTs: o.baslamaTs, endTs: o.bitisTs || null,
         status: o.status==='tamamlandi' ? 'tamamlandi' : (o.status==='duruş' ? 'duruş' : 'devam'),
         duruşToplamMs: o.duruşToplamMs||0, excludedMs: o.excludedMs||0,
         duruşNedeni: o.duruşNedeni||null, duruşTs: o.duruşTs||null,
@@ -1367,9 +1367,8 @@ function initAnalizCharts(data){
     const byReason = {};
     // H düzeltmesi: artık kayıt başına TEK neden değil, o kaydın YAŞADIĞI TÜM duruş olayları
     // (durusLog) ayrı ayrı sayılıyor.
-    const allEvents = collectDurusEvents(data.perMachine.flatMap(m=>m.entries));
-    allEvents.forEach(ev=>{
-      const minutes = Math.round(ev.sureMs/60000);
+    analizDurusNedenleri(data).forEach(ev=>{
+      const minutes = Math.round(ev.ms/60000);
       if(!Number.isFinite(minutes) || minutes<=0) return; // NaN/undefined güvenli
       byReason[ev.neden] = (byReason[ev.neden]||0) + minutes;
     });

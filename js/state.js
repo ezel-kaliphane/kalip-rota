@@ -130,6 +130,17 @@ let extraMachines = {}; // admin tarafından sonradan eklenen makineler (Firebas
 let hiddenMachines = {}; // silinen dahili makineler (Firebase 'machines_hidden')
 let fasonMachines = {}; // "Fason / Dışarı Gönderim" olarak işaretlenen makineler (Firebase 'machines_fason')
 function allMachines(){ return MACHINE_LIST.filter(m=>!hiddenMachines[m.code]).concat(Object.entries(extraMachines).map(([code,v])=>({code, name:v.name}))); }
+/* Elle yazılmış makine adı → listedeki etiket (22.12.2026): tadilat makine kutusu serbest metin, "Ut05", "Ut5", "Ut.04Torna"
+   raporlarda ayrı makine sayılıyordu. Kod (harf + sayı) tek bir makineye uyuyorsa onun etiketi, yoksa yazılan aynen döner. */
+function makineEtiketi(ham){
+  const s = String(ham||'').trim(), l = allMachines();
+  const tam = l.find(m=>m.code===s.split(' · ')[0]);
+  if(tam) return `${tam.code} · ${tam.name}`;
+  const coz = x => { const m = /^([A-Z]+)0*(\d+)([A-ZÇĞİÖŞÜ]*)$/.exec(String(x).toUpperCase().replace(/[^A-ZÇĞİÖŞÜ0-9]/g,'')); return m && { kod: m[1]+m[2], ek: m[3] }; };
+  const h = coz(s); if(!h) return s;
+  const uyan = l.filter(m=>{ const c = coz(m.code); return c && c.kod===h.kod && !c.ek && (!h.ek || String(m.name||'').toLocaleUpperCase('tr').replace(/[^A-ZÇĞİÖŞÜ0-9]/g,'').startsWith(h.ek)); });
+  return uyan.length===1 ? `${uyan[0].code} · ${uyan[0].name}` : s;
+}
 // Fason makinede (ör. dışarıya ısıl işleme giden) aynı anda birden fazla parti/iş emri açılabilir;
 // "makine meşgul" kısıtı burada uygulanmaz. Ayrıca bu makinelerdeki aktif işler, fasonYetkisi verilen
 // operatörlere kim başlatmış olursa olsun görünür ve onlar tarafından kapatılabilir.
