@@ -1486,3 +1486,53 @@ test('vardiya şeridi gerçek saatlere göre: dünden açık iş gece yeşil gö
   const p = [...h.matchAll(/left:([\d.]+)%;width:([\d.]+)%;background:var\(--([\w-]+)/g)].map(m => [m[3], Math.round(m[1] * 14.4), Math.round(m[2] * 14.4)]);
   assert.deepEqual(p, [['text-faint', 0, dk('08:00')], ['warn', dk('10:00'), 60], ['success', dk('08:00'), 120], ['success', dk('11:00'), 240]]);
 });
+
+/* 24.12.2026 (kullanıcı): kovanlar fasona metal işçiliğine gitti — ısıl işlem gibi paket, taslak, istek no, Excel */
+test('fason metal: gönderimde yapılacak iş sorulur, paket yazılır; cevap başka iş emrine ve ısıla taşınmaz', () => {
+  A.ctx.render = () => {}; A.ctx.toast = () => {};
+  A.ata('fasonMachines', { FII01: true, FMI: true, FPT: true }); A.ata('session', { username: 'OPRT14', displayName: 'Şeref KOLDAŞ' });
+  A.ata('appSettings', { isilIslemTurleri: ['2344 sertleştirme'] }); A.ata('fasonGonderim', null); kayitlar([]);
+  const FMI = 'FMI · Fason Metal İşleri', k = [{ talepNo: '2611020005', isEmriNo: 'UC12010059', adet: '2' }];
+  assert.equal(A.ctx.fasonMetalMakinesiMi(FMI), true);
+  assert.equal(A.ctx.fasonMetalMakinesiMi('FII01 · Fason Isıl İşlem'), false);
+  assert.equal(A.ctx.fasonMetalMakinesiMi('UT03 · Torna'), false);
+  assert.equal(A.ctx.fasonIsilGerekli(FMI, k, 'Dişli açılmaya gönderildi\n24.12'), true);
+  assert.equal(A.calistir('fasonIsilModal.is'), 'Dişli açılmaya gönderildi', 'nottan öneri');
+  const eski = A.ctx.baslat; let basladi = 0; A.ctx.baslat = () => { basladi++; };
+  try{
+    A.calistir("fasonIsilModal.is = '  '"); A.ctx.fasonMetalKaydet(false); assert.equal(basladi, 0, 'boş iş kabul edilmez');
+    A.calistir("fasonIsilModal.is = 'Kovan  işleme'"); A.ctx.fasonMetalKaydet(false); assert.equal(basladi, 1);
+  } finally { A.ctx.baslat = eski; }
+  assert.equal(A.ctx.fasonIsilGerekli(FMI, k, ''), false, 'aynı iş emri: tekrar sorulmaz');
+  const a = A.ctx.fasonGonderimAlanlari('g1', '2611020005', 'UC12010059');
+  assert.equal(a.fasonIs, 'Kovan işleme'); assert.equal(a.fasonPaket.id, 'g1'); assert.equal(a.fasonPaket.gonderenAd, 'Şeref KOLDAŞ'); assert.equal(a.fasonKg, undefined);
+  assert.equal(A.ctx.fasonIsilGerekli(FMI, [{ talepNo: 'BASKA', isEmriNo: 'U1', adet: '1' }], ''), true, 'başka iş emri: yeniden sorulur');
+  A.ata('fasonGonderim', { metal: true, imza: 'x', is: '' });
+  assert.equal(A.ctx.fasonIsilGerekli('FII01 · Fason Isıl İşlem', k, ''), true, 'metal cevabı ısılda sayılmaz');
+  A.ata('fasonGonderim', null); A.ata('fasonIsilModal', null);
+});
+test('fason metal: paket listesi ısıldan ayrı, taslak metni kg\'siz, Excel kendi malzeme koduyla', () => {
+  const o = (id, ek) => ({ id, status: 'devam', makine: 'FMI · Fason Metal İşleri', adet: '2', startTs: Date.now() - 1000, operatorUsername: 'OPRT14', operatorName: 'Şeref KOLDAŞ', groupId: 'gx', ...ek });
+  const eskiGTI = A.ctx.getTalepInfo;   // satır 478'deki test sahte fonksiyon bırakıyor
+  A.ctx.getTalepInfo = k => (A.calistir('STATE.validIsEmri') || {})[k] || null;
+  A.ata('malzemeListesi', {});
+  A.ata('STATE.validIsEmri', { '2611020005': { malzemeKodu: 'UC12010059', malzemeAdi: 'B37-Ø90 SABIT KVN' }, '2608150001': { malzemeKodu: 'UC12010004', malzemeAdi: 'B28-Ø72-SABIT KOVAN' } });
+  A.ata('STATE.entries', { a: o('a', { talepNo: '2611020005', isEmriNo: 'UC12010059', not: 'İlker beye' }), b: o('b', { talepNo: '2608150001', isEmriNo: 'UC12010004', not: 'İlker beye' }),
+    c: o('c', { makine: 'FII01 · Fason Isıl İşlem', groupId: null, talepNo: 'T9', isEmriNo: 'UC9' }) });
+  assert.equal(A.ctx.fasonPaketleri().map(p => p.id).join(), 'c');
+  let p = A.ctx.fasonPaketleri('metal'); assert.equal(p.length, 1);
+  assert.equal(p[0].bilgili, false); assert.equal(p[0].not, 'İlker beye');
+  assert.equal(A.ctx.fpTaslakMetni(p[0]), '4 ADET FASON METAL İŞÇİLİĞİ\n\n2608150001 B28-Ø72-SABIT KOVAN - 2 ADET\n2611020005 B37-Ø90 SABIT KVN - 2 ADET');
+  A.calistir("STATE.entries = { ...STATE.entries, a: { ...STATE.entries.a, fasonIs: 'Kovan işleme' }, b: { ...STATE.entries.b, fasonIs: 'Kovan işleme' } }");
+  p = A.ctx.fasonPaketleri('metal');
+  assert.equal(A.ctx.fpTaslakMetni(p[0]).split('\n')[0], '4 ADET FASON METAL İŞÇİLİĞİ - KOVAN İŞLEME');
+  assert.equal(A.ctx.fasonMetalIscilikAdi('FPT · Fason Pantograf İşleri'), 'FASON PANTOGRAF İŞLERİ');
+  A.ata('appSettings', {}); assert.equal(A.ctx.fpExcelSabit('metal').malzeme, '', 'kod girilmeden ısıl kodu kullanılmaz');
+  A.ata('appSettings', { fasonMetalMalzeme: 'O0000099' });
+  assert.equal(A.ctx.fpExcelSatirlari(p, Date.now(), 'metal')[1][0], 'O0000099');
+  assert.equal(A.ctx.fpExcelSatirlari(p, Date.now())[1][0], 'O0000007');
+  /* Metal istek no'su ısıl toplu girişinde "başka istekte kayıtlı" sayılır */
+  A.calistir("STATE.entries = { ...STATE.entries, a: { ...STATE.entries.a, fasonIstekNo: '26120777' } }");
+  assert.equal(A.ctx.caniasKayitliIstekNolar().has('26120777'), true);
+  A.ata('appSettings', {}); A.ata('STATE.entries', {}); A.ata('STATE.validIsEmri', {}); A.ata('fasonMachines', {}); A.ctx.getTalepInfo = eskiGTI;
+});

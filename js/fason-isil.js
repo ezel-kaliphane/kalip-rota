@@ -68,10 +68,11 @@ function fasonKalemHazirla(k, anahtar, kgVar){
   const kg = kgVar != null ? kgVar : (onceki && adet ? Math.round(onceki * adet * 100) / 100 : null);
   return { anahtar, talepNo: k.talepNo, isEmriNo: k.isEmriNo, adet, mamul: fasonKalemMamul(k), onceki, oneri: kgVar == null && kg != null, kg: kg != null ? fasonKgYazi(kg) : '' };
 }
-/* baslat() doğrulamadan SONRA çağırır: kalemler = [{ talepNo, isEmriNo, adet }] */
-function fasonIsilGerekli(makine, kalemler){
+/* baslat() doğrulamadan SONRA çağırır: kalemler = [{ talepNo, isEmriNo, adet }]. Isıl dışı fason makine → js/fason-metal.js */
+function fasonIsilGerekli(makine, kalemler, not){
+  if(typeof fasonMetalMakinesiMi === 'function' && fasonMetalMakinesiMi(makine)) return fasonMetalGerekli(kalemler, not);
   if(!fasonIsilMakinesiMi(makine)){ fasonGonderim = null; return false; }
-  const g = fasonGonderim;
+  const g = fasonGonderim && !fasonGonderim.metal ? fasonGonderim : null;
   if(g && (g.atla || kalemler.every(k => g.kgler && g.kgler[fasonKalemAnahtar(k.talepNo, k.isEmriNo)] > 0))) return false;
   fasonGonderim = null;
   return fasonIsilGonderimAc(kalemler);
@@ -115,7 +116,8 @@ function fasonIsilPaketBilgiAc(ids){
   render();
 }
 function fasonGonderimAlanlari(paketId, talepNo, isEmriNo){
-  const g = fasonGonderim; if(!g || g.atla) return {};
+  const g = fasonGonderim; if(g && g.metal) return fasonMetalAlanlari(paketId);
+  if(!g || g.atla) return {};
   const kg = g.kgler && g.kgler[fasonKalemAnahtar(talepNo, isEmriNo)];
   return { fasonIsilTur: g.tur, fasonIsilSertlik: g.sertlik, ...(kg > 0 ? { fasonKg: kg } : {}),
     fasonPaket: { id: paketId, kg: g.kg, ts: Date.now(), gonderen: session.username, gonderenAd: session.displayName || session.username } };
@@ -171,6 +173,7 @@ function fasonIsilKaydet(atla){
 }
 function renderFasonIsilModal(){
   const m = fasonIsilModal; if(!m) return '';
+  if(m.metal) return renderFasonMetalModal();
   const turler = fasonIsilTurleri();
   return `<div class="durus-modal-overlay" onclick="if(event.target===this){fasonIsilModal=null; render();}">
     <div class="durus-modal-panel">

@@ -3,15 +3,20 @@
    ben ERP'de '42 ADET 3 KG 3343 61-63 HRC' diye satın alma isteği açıyorum. Malzeme siparişindeki
    gibi kopyala düğmesi olsun; tek tuşla kopyalayıp istek no'yu gireyim."
    Paket = FII01'e bir başlatma (tek ya da çoklu iş emri); bilgileri gönderimde girilir (js/fason-isil.js).
-   İstek no: entries/{id}/fasonIstekNo (paketin tüm iş emirlerine). Kural değişikliği gerekmez. */
+   İstek no: entries/{id}/fasonIstekNo (paketin tüm iş emirlerine). Kural değişikliği gerekmez.
+   24.12.2026: aynı ekran FASON METAL sekmesinde de kullanılır — tip 'isil' | 'metal' (js/fason-metal.js). */
 let fpIstekAcik = null, fpIstekDeger = '', fpDonenAcik = false;
-let fpTopluAcik = false, fpTopluMetin = '', fpTopluIlk = '';
+let fpToplu = { isil: { acik: false, metin: '', ilk: '' }, metal: { acik: false, metin: '', ilk: '' } };
+const FP_TIP = {
+  isil:  { makine: m => typeof fasonIsilMakinesiMi === 'function' && fasonIsilMakinesiMi(m), ad: 'ısıl işlem paketi' },
+  metal: { makine: m => typeof fasonMetalMakinesiMi === 'function' && fasonMetalMakinesiMi(m), ad: 'metal işçiliği paketi' }
+};
 
-function fasonPaketleri(){
+function fasonPaketleri(tip = 'isil'){
   const sinir = Date.now() - 30 * 864e5;
   const p = {};
   entriesArray().forEach(e => {
-    if(!(typeof fasonIsilMakinesiMi === 'function' && fasonIsilMakinesiMi(e.makine))) return;
+    if(!FP_TIP[tip].makine(e.makine)) return;
     const acik = e.status === 'devam' || e.status === 'duruş';
     if(!acik && !((e.endTs || 0) >= sinir)) return;
     const k = (e.fasonPaket && e.fasonPaket.id) || e.groupId || e.id;
@@ -20,16 +25,18 @@ function fasonPaketleri(){
   return Object.values(p).map(x => {
     const ilk = x.uyeler.find(e => e.fasonPaket) || x.uyeler[0];
     const tur = ilk.fasonIsilTur ? (Array.isArray(ilk.fasonIsilTur) ? ilk.fasonIsilTur : Object.values(ilk.fasonIsilTur)) : [];
-    return { ...x, uyeler: x.uyeler.sort((a, b) => String(a.talepNo || '').localeCompare(String(b.talepNo || ''))),
+    const is = (x.uyeler.find(e => e.fasonIs) || {}).fasonIs || '';
+    return { ...x, tip, is, makine: ilk.makine, not: [...new Set(x.uyeler.map(e => String(e.not || '').trim()).filter(Boolean))].join(' / '), uyeler: x.uyeler.sort((a, b) => String(a.talepNo || '').localeCompare(String(b.talepNo || ''))),
       tur, sertlik: ilk.fasonIsilSertlik || null, kg: ilk.fasonPaket ? Number(ilk.fasonPaket.kg) || null : null,
       ts: Math.min(...x.uyeler.map(e => e.startTs || Infinity)), gonderen: (ilk.fasonPaket && ilk.fasonPaket.gonderenAd) || ilk.operatorName || ilk.operatorUsername || '',
       adet: x.uyeler.reduce((t, e) => t + (Number(e.adet) || 0), 0),
       istekNo: (x.uyeler.find(e => e.fasonIstekNo) || {}).fasonIstekNo || '',
       parti: (x.uyeler.find(e => e.fasonExcelParti) || {}).fasonExcelParti || null,
       acik: x.uyeler.some(e => e.status === 'devam' || e.status === 'duruş'),
-      bilgili: !!(ilk.fasonPaket && tur.length) };
+      bilgili: tip === 'metal' ? !!is : !!(ilk.fasonPaket && tur.length) };
   }).sort((a, b) => b.ts - a.ts);
 }
+function fpPaketBul(id){ return fasonPaketleri('isil').find(x => x.id === id) || fasonPaketleri('metal').find(x => x.id === id); }
 /* Mamul açıklaması: önce malzeme listesi (taban kod), yoksa iş emri listesindeki talep satırı */
 function fpMamul(e){
   return (typeof usMamulAdi === 'function' ? usMamulAdi(e) : '') || (typeof getTalepInfo === 'function' && e.talepNo ? (getTalepInfo(e.talepNo) || {}).malzemeAdi : '') || '';
@@ -39,7 +46,8 @@ function fpKg(kg){ return kg == null ? '?' : String(Math.round(kg * 100) / 100).
 function fpSertlik(s){ return s && s.min != null ? (Number(s.max) > Number(s.min) ? s.min + '-' + s.max : String(s.min)) + ' HRC' : ''; }
 /* ERP isteğine yapıştırılacak metin: ilk satır özet, altında iş emirleri */
 function fpTaslakMetni(p){
-  const ozet = `${p.adet} ADET (${fpKg(p.kg)} KG) ${fpTurKisa(p.tur)} ${fpSertlik(p.sertlik)}`.replace(/\s+/g, ' ').trim();
+  const ozet = (p.tip === 'metal' ? `${p.adet} ADET ${fasonMetalIscilikAdi(p.makine)}${p.is ? ' - ' + p.is.toLocaleUpperCase('tr-TR') : ''}`
+    : `${p.adet} ADET (${fpKg(p.kg)} KG) ${fpTurKisa(p.tur)} ${fpSertlik(p.sertlik)}`).replace(/\s+/g, ' ').trim();
   const satirlar = p.uyeler.map(e => {
     const mamul = fpMamul(e);
     return [e.talepNo || e.isEmriNo, mamul].filter(Boolean).join(' ') + ' - ' + (Number(e.adet) || 0) + ' ADET' + (Number(e.fasonKg) > 0 ? ' - ' + fpKg(Number(e.fasonKg)) + ' KG' : '');
@@ -48,8 +56,8 @@ function fpTaslakMetni(p){
   return ozet + '\n\n' + satirlar.join('\n');
 }
 function fpKopyala(id){
-  const p = fasonPaketleri().find(x => x.id === id); if(!p) return;
-  if(!p.bilgili){ toast('Önce paket bilgisini girin (tür, HRC, KG)'); return; }
+  const p = fpPaketBul(id); if(!p) return;
+  if(!p.bilgili && p.tip !== 'metal'){ toast('Önce paket bilgisini girin (tür, HRC, KG)'); return; }
   const metin = fpTaslakMetni(p);
   const tamam = () => toast('Kopyalandı — satın alma isteğine yapıştır');
   const yedek = () => {
@@ -67,7 +75,7 @@ function fpIstekAc(id, mevcut){
 }
 function fpIstekKaydet(id){
   if(!(typeof malzemeIstekNoYetkisi === 'function' ? malzemeIstekNoYetkisi() : (session && session.isSuperAdmin))){ toast('İstek no\'yu SuperAdmin girer'); return; }
-  const p = fasonPaketleri().find(x => x.id === id); if(!p) return;
+  const p = fpPaketBul(id); if(!p) return;
   const no = String(fpIstekDeger || '').trim();
   const upd = {}; p.uyeler.forEach(e => { upd['entries/' + e.id + '/fasonIstekNo'] = no || null; });
   DB.ref().update(upd).then(() => { toast(no ? 'İstek no kaydedildi: ' + no : 'İstek no silindi'); fpIstekAcik = null; render(); })
@@ -111,7 +119,7 @@ function caniasPartiSatirlari(ogeler, partiOku, satirKur){
 /* Uygulamada kayıtlı her istek no (ısıl + malzeme) — yanlış sütunu yapıştırmayı yakalamak için */
 function caniasKayitliIstekNolar(){
   const s = new Set(), ekle = v => { const t = String(v || '').trim(); if(t) s.add(t); };
-  fasonPaketleri().forEach(p => ekle(p.istekNo));
+  Object.keys(FP_TIP).forEach(tip => fasonPaketleri(tip).forEach(p => ekle(p.istekNo)));
   Object.values((typeof malzemeIstek !== 'undefined' && malzemeIstek) || {}).forEach(x => x && ekle(x.istekNo));
   Object.values((typeof malzemeBekleyen !== 'undefined' && malzemeBekleyen) || {}).forEach(x => x && ekle(x.caniasIstekNo));
   return s;
@@ -133,7 +141,7 @@ function caniasTopluEslesme(satirlar, metin){
   return { satirlar: out, nos, uyusuyor: nos.length === satirlar.length, yazilacak: out.filter(x => x.durum === 'yaz').length, hata: out.some(x => x.durum === 'hata') };
 }
 /* Ortak panel. o = { id, acik, metin, ilk, kaynak, bos, satirSayisi, birim, e (açıkken eşleşme), v: {acik, metin, ilk} global
-   değişken adları, f: {ardisik, kaydet} global fonksiyon adları } */
+   değişken adları, f: {ardisik, kaydet} global fonksiyon adları, arg: işleyicilere geçecek JS ifadesi } */
 function caniasTopluPanelHtml(o){
   if(!o.acik) return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px">
     <button class="btn-ghost" onclick="${o.v.acik}=true; render(); setTimeout(()=>{ const el=document.getElementById('${o.id}-metin'); if(el) el.focus(); },30)">${ico('list', 14)} İstek no'ları toplu gir (${o.bos} ${o.birim})</button>
@@ -155,11 +163,11 @@ function caniasTopluPanelHtml(o){
         <textarea id="${o.id}-metin" class="mono" rows="${Math.min(16, Math.max(6, o.satirSayisi + 1))}" placeholder="26110398&#10;26110399&#10;…" oninput="${o.v.metin}=this.value; render()">${esc(o.metin)}</textarea>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
           <span style="font-size:12px;color:var(--text-muted)">ya da ilk numara:</span>
-          <input id="${o.id}-ilk" class="mono" style="width:130px" placeholder="26110398" value="${esc(o.ilk)}" oninput="${o.v.ilk}=this.value" onkeydown="if(event.key==='Enter') ${o.f.ardisik}()">
-          <button class="btn-ghost mb-mini" onclick="${o.f.ardisik}()">Ardışık doldur</button>
+          <input id="${o.id}-ilk" class="mono" style="width:130px" placeholder="26110398" value="${esc(o.ilk)}" oninput="${o.v.ilk}=this.value" onkeydown="if(event.key==='Enter') ${o.f.ardisik}(${o.arg || ''})">
+          <button class="btn-ghost mb-mini" onclick="${o.f.ardisik}(${o.arg || ''})">Ardışık doldur</button>
         </div>
         <div style="font-size:12px">${sayiSatiri}</div>
-        <button class="btn-primary" ${e.uyusuyor && !e.hata && e.yazilacak ? '' : 'disabled'} onclick="${o.f.kaydet}()">${ico('check', 14)} Kaydet (${e.yazilacak} ${o.birim})</button>
+        <button class="btn-primary" ${e.uyusuyor && !e.hata && e.yazilacak ? '' : 'disabled'} onclick="${o.f.kaydet}(${o.arg || ''})">${ico('check', 14)} Kaydet (${e.yazilacak} ${o.birim})</button>
       </div>
       <div style="flex:1.6 1 360px;min-width:0;font-size:12.5px">
         <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;font-weight:600;margin-bottom:6px">Önizleme — Excel satır sırasıyla</div>
@@ -186,41 +194,43 @@ function caniasTopluKontrol(t, metin){
   return e;
 }
 
-/* ---- Isıl işlem paketleri ---- */
-function fpTopluListe(){
-  const kayitli = caniasPartiSatirlari(fasonPaketleri(), p => p.parti, (l) => fpTopluSatir(l[0]));
+/* ---- Fason paketleri (ısıl / metal) ---- */
+function fpTopluListe(tip = 'isil'){
+  const kayitli = caniasPartiSatirlari(fasonPaketleri(tip), p => p.parti, (l) => fpTopluSatir(l[0]));
   /* Kayıtlı parti varsa yalnız o: tamamı girilmişse panel yok (yeni paketler için önce Excel oluşturulur) */
   if(kayitli) return kayitli.satirlar.some(x => !x.atla && !x.istekNo) ? { ...kayitli, kayitli: true, paketler: kayitli.satirlar.map(x => x.p).filter(Boolean) } : null;
   /* Sıra kaydından önce oluşturulmuş Excel: o anki Excel sırası (yeni → eski) varsayılır, önizlemede kontrol edilir */
-  const p = fpExcelPaketleri().filter(x => x.bilgili);
-  return p.length ? { satirlar: p.map(fpTopluSatir), paketler: p, ts: null, kayitli: false } : null;
+  const p = fpExcelPaketleri(tip).filter(x => x.bilgili);
+  /* Metalde böyle eski Excel yok: Excel oluşturulmadan toplu giriş sunulmaz */
+  return p.length && tip !== 'metal' ? { satirlar: p.map(fpTopluSatir), paketler: p, ts: null, kayitli: false } : null;
 }
 function fpTopluSatir(p){ return { p, istekNo: p.istekNo, ozet: fpTaslakMetni(p).split('\n')[0], alt: p.uyeler.length + ' iş emri' }; }
 function fpTopluEslesme(t, metin){ return caniasTopluEslesme(t.satirlar, metin); }
-function fpTopluArdisik(){
-  const t = fpTopluListe(); if(!t) return;
-  const m = caniasTopluArdisik(t, fpTopluIlk); if(m == null) return;
-  fpTopluMetin = m; render();
+function fpTopluArdisik(tip = 'isil'){
+  const t = fpTopluListe(tip); if(!t) return;
+  const m = caniasTopluArdisik(t, fpToplu[tip].ilk); if(m == null) return;
+  fpToplu[tip].metin = m; render();
 }
-function fpTopluKaydet(){
+function fpTopluKaydet(tip = 'isil'){
   if(!(typeof malzemeIstekNoYetkisi === 'function' ? malzemeIstekNoYetkisi() : (session && session.isSuperAdmin))){ toast('İstek no\'yu SuperAdmin girer'); return; }
-  const t = fpTopluListe(); if(!t) return;
-  const e = caniasTopluKontrol(t, fpTopluMetin); if(!e) return;
+  const t = fpTopluListe(tip); if(!t) return;
+  const e = caniasTopluKontrol(t, fpToplu[tip].metin); if(!e) return;
   const upd = {};
   e.satirlar.filter(x => x.durum === 'yaz').forEach(x => x.p.uyeler.forEach(u => { upd['entries/' + u.id + '/fasonIstekNo'] = x.no; }));
-  DB.ref().update(upd).then(() => { toast(`${e.yazilacak} pakete istek no yazıldı`); fpTopluAcik = false; fpTopluMetin = ''; fpTopluIlk = ''; render(); })
+  DB.ref().update(upd).then(() => { toast(`${e.yazilacak} pakete istek no yazıldı`); fpToplu[tip] = { acik: false, metin: '', ilk: '' }; render(); })
     .catch(err => toast('Kaydedilemedi: ' + ((err && err.message) || 'hata')));
 }
-function fpTopluHtml(){
+function fpTopluHtml(tip = 'isil'){
   if(!(typeof malzemeIstekNoYetkisi === 'function' ? malzemeIstekNoYetkisi() : (session && session.isSuperAdmin))) return '';
-  const t = fpTopluListe(); if(!t) return '';
-  return caniasTopluPanelHtml({ id: 'fp-toplu', acik: fpTopluAcik, metin: fpTopluMetin, ilk: fpTopluIlk, birim: 'paket',
+  const t = fpTopluListe(tip), d = fpToplu[tip]; if(!t) return '';
+  return caniasTopluPanelHtml({ id: 'fp-toplu-' + tip, arg: `'${tip}'`, acik: d.acik, metin: d.metin, ilk: d.ilk, birim: 'paket',
     bos: t.satirlar.filter(x => !x.atla && !x.istekNo).length, satirSayisi: t.satirlar.length,
     kaynak: t.kayitli ? `Son Excel: ${fmtDT(t.ts)} · ${t.satirlar.length} satır` : 'Excel sırası kayıtlı değil (bu özellikten önce oluşturuldu) — ekrandaki sıra kullanılıyor, önizlemede açıklamayla karşılaştırın',
-    e: fpTopluAcik ? fpTopluEslesme(t, fpTopluMetin) : null,
-    v: { acik: 'fpTopluAcik', metin: 'fpTopluMetin', ilk: 'fpTopluIlk' }, f: { ardisik: 'fpTopluArdisik', kaydet: 'fpTopluKaydet' } });
+    e: d.acik ? fpTopluEslesme(t, d.metin) : null,
+    v: { acik: `fpToplu.${tip}.acik`, metin: `fpToplu.${tip}.metin`, ilk: `fpToplu.${tip}.ilk` }, f: { ardisik: 'fpTopluArdisik', kaydet: 'fpTopluKaydet' } });
 }
 function fpKartHtml(p){
+  const metal = p.tip === 'metal';
   const durum = !p.acik ? { r: 'var(--success)', t: 'DÖNDÜ' } : p.istekNo ? { r: 'var(--warn)', t: 'İSTEK AÇIK' } : { r: 'var(--danger)', t: 'İSTEK NO YOK' };
   const yetki = typeof malzemeIstekNoYetkisi === 'function' ? malzemeIstekNoYetkisi() : !!(session && session.isSuperAdmin);
   const istekAlani = fpIstekAcik === p.id
@@ -231,15 +241,16 @@ function fpKartHtml(p){
        ${yetki ? `<button class="btn-ghost mb-mini" onclick="fpIstekAc('${escJs(p.id)}','${escJs(p.istekNo)}')">${p.istekNo ? 'Düzelt' : 'İstek no gir'}</button>` : ''}`;
   return `<div class="mb-grup acik" style="border-left:3px solid ${durum.r}">
     <div class="mb-grup-ust" style="cursor:default">
-      <span class="mb-kod">${p.bilgili ? esc(fpTurKisa(p.tur) + ' · ' + fpSertlik(p.sertlik)) : 'Bilgi girilmemiş paket'}</span>
+      <span class="mb-kod">${p.bilgili ? esc(metal ? p.is : fpTurKisa(p.tur) + ' · ' + fpSertlik(p.sertlik)) : metal ? 'Yapılacak iş yazılmamış' : 'Bilgi girilmemiş paket'}</span>
       <span class="matrix-tag" style="--sb:${durum.r}">${durum.t}</span>
-      <span class="mb-olcu"><b>${p.adet} adet</b>${p.kg != null ? ` · <b>${fpKg(p.kg)} kg</b>` : ''} · ${p.uyeler.length} iş emri · ${fmtDT(p.ts)} · ${esc(p.gonderen)}</span>
+      <span class="mb-olcu"><b>${p.adet} adet</b>${p.kg != null ? ` · <b>${fpKg(p.kg)} kg</b>` : ''} · ${p.uyeler.length} iş emri · ${fmtDT(p.ts)} · ${esc(p.gonderen)}${metal && !/^FMI\b/.test(p.makine || '') ? ' · ' + esc(p.makine) : ''}</span>
       <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-        ${p.bilgili ? `<button class="btn-ghost mb-mini" title="ERP satın alma isteğine yapıştırmak için" onclick="fpKopyala('${escJs(p.id)}')">${ico('copy', 13)} Taslağı kopyala</button>` : ''}
-        ${canManageStock() ? `<button class="btn-ghost mb-mini" onclick="fasonIsilPaketBilgiAc(${esc(JSON.stringify(p.uyeler.map(e => e.id)))})">${p.bilgili ? 'Bilgiyi düzelt' : 'Bilgi gir'}</button>` : ''}
+        ${p.bilgili || metal ? `<button class="btn-ghost mb-mini" title="ERP satın alma isteğine yapıştırmak için" onclick="fpKopyala('${escJs(p.id)}')">${ico('copy', 13)} Taslağı kopyala</button>` : ''}
+        ${canManageStock() ? `<button class="btn-ghost mb-mini" onclick="${metal ? 'fasonMetalPaketBilgiAc' : 'fasonIsilPaketBilgiAc'}(${esc(JSON.stringify(p.uyeler.map(e => e.id)))})">${p.bilgili ? 'Bilgiyi düzelt' : 'Bilgi gir'}</button>` : ''}
         ${istekAlani}
       </span>
     </div>
+    ${metal && p.not ? `<div style="padding:8px 16px;font-size:12.5px;color:var(--text-muted);border-top:1px solid var(--border)">Not: ${esc(p.not)}</div>` : ''}
     ${p.uyeler.map(e => `<div class="mb-satir" style="grid-template-columns:minmax(0,1fr) minmax(0,2.4fr) auto auto">
       <span><span class="mb-ie">${esc(e.talepNo || e.isEmriNo || '—')}</span><span class="mb-talep">${esc(e.isEmriNo || '')}</span></span>
       <span class="mb-mamul">${esc(fpMamul(e) || '—')}</span>
@@ -248,22 +259,24 @@ function fpKartHtml(p){
     </div>`).join('')}
   </div>`;
 }
-function renderFasonPaketleri(){
-  const l = fasonPaketleri();
+function renderFasonPaketleri(tip = 'isil'){
+  const metal = tip === 'metal', ad = FP_TIP[tip].ad, arama = stokSekmeArama[tip] || '';
+  const l = fasonPaketleri(tip);
   const acik = l.filter(p => p.acik), donen = l.filter(p => !p.acik);
   const istekYok = acik.filter(p => !p.istekNo).length, bilgisiz = acik.filter(p => !p.bilgili).length;
   /* Üst arama (01.12.2026): fasondaki + son 30 günde dönen paketlerde; aramada dönenler açık gösterilir */
-  const kel = stokAramaKelimeleri(stokSekmeArama.isil);
-  const uy = p => stokAramaUyar(kel, [p.istekNo, fpTurKisa(p.tur), fpSertlik(p.sertlik), p.gonderen, ...p.uyeler.map(e => [e.talepNo, e.isEmriNo, fpMamul(e)].join(' '))].join(' '));
+  const kel = stokAramaKelimeleri(arama);
+  const uy = p => stokAramaUyar(kel, [p.istekNo, fpTurKisa(p.tur), fpSertlik(p.sertlik), p.is, metal ? p.not : '', p.gonderen, ...p.uyeler.map(e => [e.talepNo, e.isEmriNo, fpMamul(e)].join(' '))].join(' '));
   const acikG = kel.length ? acik.filter(uy) : acik, donenG = kel.length ? donen.filter(uy) : donen;
   let h = `<div class="settings-wrap" style="max-width:none">
     ${agYorum([
-      acik.length ? `Fasonda <b>${acik.length}</b> ısıl işlem paketi var${istekYok ? `; <b style="color:var(--danger)">${istekYok}</b> tanesinin istek no'su girilmemiş` : ''}${bilgisiz ? `; ${bilgisiz} tanesi gönderilirken bilgisi girilmemiş (Bilgi gir)` : ''}.` : 'Fasonda bekleyen ısıl işlem paketi yok.',
-      'Paket = FII01\'e bir başlatma. Tür, HRC ve KG gönderirken girilir; "Taslağı kopyala" satın alma isteğine yapıştırılacak metni verir.'
+      acik.length ? `Fasonda <b>${acik.length}</b> ${ad} var${istekYok ? `; <b style="color:var(--danger)">${istekYok}</b> tanesinin istek no'su girilmemiş` : ''}${bilgisiz ? `; ${bilgisiz} ${metal ? 'tanesinde yapılacak iş yazılmamış' : 'tanesi gönderilirken bilgisi girilmemiş'} (Bilgi gir)` : ''}.` : `Fasonda bekleyen ${ad} yok.`,
+      metal ? 'Paket = fason metal makinesinde (FMI, FPT) bir başlatma. Yapılacak iş gönderirken yazılır; "Taslağı kopyala" satın alma isteğine yapıştırılacak metni verir.'
+        : 'Paket = FII01\'e bir başlatma. Tür, HRC ve KG gönderirken girilir; "Taslağı kopyala" satın alma isteğine yapıştırılacak metni verir.'
     ])}
-    ${fpExcelDugmeHtml()}
-    ${fpTopluHtml()}
-    ${kel.length ? `<div style="font-size:12.5px;color:var(--text-muted);margin:0 0 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${ico('search', 14)} <span>"<b style="color:var(--text)">${esc(stokSekmeArama.isil.trim())}</b>" araması: <b>${acikG.length}</b> fasonda${donenG.length ? ` · ${donenG.length} dönen` : ''} paket</span><button class="btn-ghost" style="width:auto;padding:4px 10px;font-size:12px" onclick="stokAramaYaz('')">${ico('x', 12)} Aramayı temizle</button></div>
+    ${fpExcelDugmeHtml(tip)}
+    ${fpTopluHtml(tip)}
+    ${kel.length ? `<div style="font-size:12.5px;color:var(--text-muted);margin:0 0 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${ico('search', 14)} <span>"<b style="color:var(--text)">${esc(arama.trim())}</b>" araması: <b>${acikG.length}</b> fasonda${donenG.length ? ` · ${donenG.length} dönen` : ''} paket</span><button class="btn-ghost" style="width:auto;padding:4px 10px;font-size:12px" onclick="stokAramaYaz('')">${ico('x', 12)} Aramayı temizle</button></div>
       ${!acikG.length && !donenG.length ? `<div class="notice"><div class="notice-title">Eşleşen paket yok</div><div class="notice-sub">Fasondaki ve son 30 günde dönen paketlerde arandı.</div></div>` : ''}` : ''}
     ${acikG.map(fpKartHtml).join('')}
     ${kel.length ? (donenG.length ? `<div class="sec-h" style="margin-top:10px">Son 30 günde dönenler</div>${donenG.map(fpKartHtml).join('')}` : '')
@@ -280,7 +293,17 @@ function renderFasonPaketleri(){
    paketler. Chrome/Edge'de ilk seferde ŞABLON.xlsx seçilir; dosya tanıtıcısı bu tarayıcıda saklanır, sonraki
    basışlarda aynı dosyanın üstüne yazılır. Destek yoksa ŞABLON.xlsx olarak indirilir. */
 const FP_EXCEL_SABIT = { malzeme: 'O0000007', oncelik: 2, miktar: 1, satinalma: 180, birim: 'KG', gun: 7 };
-function fpExcelPaketleri(){ return fasonPaketleri().filter(p => p.acik && !p.istekNo); }
+/* Metal işçiliğinin CANIAS malzeme kodu ısılınkinden (O0000007) farklı; ekranda bir kez yazılır → settings/fasonMetalMalzeme.
+   Kod girilmeden Excel oluşturulmaz — yanlış karta istek açılmasın. BIRIM'i CANIAS okumuyor (malzeme kartından). */
+function fpExcelSabit(tip){ return tip === 'metal' ? { ...FP_EXCEL_SABIT, malzeme: String((appSettings && appSettings.fasonMetalMalzeme) || '').trim(), birim: 'AD' } : FP_EXCEL_SABIT; }
+function fpMetalMalzemeKaydet(){
+  if(!(typeof malzemeIstekNoYetkisi === 'function' ? malzemeIstekNoYetkisi() : (session && session.isSuperAdmin))){ toast('Kodu SuperAdmin girer'); return; }
+  const el = document.getElementById('fp-metal-malzeme'), kod = String((el && el.value) || '').trim().toLocaleUpperCase('en-US');
+  if(!/^[A-Z0-9._-]{3,30}$/.test(kod)){ toast('CANIAS malzeme kodunu yazın (ör. O0000007 gibi)'); return; }
+  DB.ref('settings/fasonMetalMalzeme').set(kod).then(() => { fpMetalKodAcik = false; toast('CANIAS malzeme kodu kaydedildi: ' + kod); render(); }).catch(err => toast('Kaydedilemedi: ' + ((err && err.message) || 'hata')));
+}
+let fpMetalKodAcik = false;
+function fpExcelPaketleri(tip = 'isil'){ return fasonPaketleri(tip).filter(p => p.acik && !p.istekNo); }
 function fpIhtiyacTarihi(simdi){
   const d = new Date((simdi || Date.now()) + FP_EXCEL_SABIT.gun * 864e5), iki = n => String(n).padStart(2, '0');
   return `${iki(d.getDate())}.${iki(d.getMonth() + 1)}.${d.getFullYear()}`;
@@ -291,8 +314,8 @@ function fpExcelTarih(simdi){
   const d = new Date((simdi || Date.now()) + FP_EXCEL_SABIT.gun * 864e5);
   return { t: 'n', v: Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1899, 11, 30)) / 864e5), z: 'm/d/yy' }; // Excel yerleşik kısa tarih (numFmtId 14), çalışan dosyadaki gibi
 }
-function fpExcelSatirlari(paketler, simdi){
-  const tarih = fpExcelTarih(simdi), s = FP_EXCEL_SABIT;
+function fpExcelSatirlari(paketler, simdi, tip = 'isil'){
+  const tarih = fpExcelTarih(simdi), s = fpExcelSabit(tip);
   return [['MALZEME', 'ONCELIK', 'MIKTAR', 'IHTIYACTARIHI', 'SATINALMA', 'ACIKLAMA', 'BIRIM']]
     .concat(paketler.map(p => [s.malzeme, s.oncelik, s.miktar, tarih, s.satinalma, fpTaslakMetni(p), s.birim]));
 }
@@ -326,13 +349,14 @@ async function fpSablonDosyasi(yeniSec){
   await fpTaniticiYaz(h);
   return h;
 }
-async function fpExcelOlustur(yeniSec){
+async function fpExcelOlustur(yeniSec, tip = 'isil'){
   if(!(typeof malzemeIstekNoYetkisi === 'function' ? malzemeIstekNoYetkisi() : (session && session.isSuperAdmin))){ toast("Excel'i SuperAdmin oluşturur"); return; }
-  const hepsi = fpExcelPaketleri(), paketler = hepsi.filter(p => p.bilgili), bilgisiz = hepsi.length - paketler.length;
+  if(!fpExcelSabit(tip).malzeme){ toast('Önce CANIAS malzeme kodunu girin'); return; }
+  const hepsi = fpExcelPaketleri(tip), paketler = hepsi.filter(p => p.bilgili), bilgisiz = hepsi.length - paketler.length;
   if(!paketler.length){ toast(hepsi.length ? "İstek no'su olmayan paketlerin bilgisi girilmemiş (Bilgi gir)" : "İstek no'su girilmemiş paket yok"); return; }
   /* Kütüphane sayfada önceden yükleniyor (fpExcelDugmeHtml); burada bekleme olursa tıklamanın izni (user activation)
      dosya penceresine kadar düşebiliyor — o yüzden ensureXLSX genelde anında döner. */
-  const yazildi = await caniasSablonaYaz(fpExcelSatirlari(paketler), paketler.length, bilgisiz ? ` (${bilgisiz} paket bilgisi girilmediği için alınmadı)` : '', yeniSec);
+  const yazildi = await caniasSablonaYaz(fpExcelSatirlari(paketler, undefined, tip), paketler.length, bilgisiz ? ` (${bilgisiz} paket bilgisi girilmediği için alınmadı)` : '', yeniSec);
   /* CANIAS istek no'ları satır sırasıyla ardışık veriyor — toplu girişte numaraların hangi pakete gideceği bu
      sıradan bilinir (fpTopluListe). Ekrandaki sıra sonradan kayabilir (yeni paket, "Bilgi gir"), o yüzden saklanır. */
   if(yazildi){
@@ -370,13 +394,20 @@ async function caniasSablonaYaz(satirlar, n, ek, yeniSec){
     return true;
   }
 }
-function fpExcelDugmeHtml(){
+function fpExcelDugmeHtml(tip = 'isil'){
   if(!(typeof malzemeIstekNoYetkisi === 'function' ? malzemeIstekNoYetkisi() : (session && session.isSuperAdmin))) return '';
-  const n = fpExcelPaketleri().filter(p => p.bilgili).length;
+  const s = fpExcelSabit(tip), n = fpExcelPaketleri(tip).filter(p => p.bilgili).length;
+  if(tip === 'metal' && (!s.malzeme || fpMetalKodAcik)) return `<div class="mb-grup acik" style="border-left:3px solid var(--accent);margin-bottom:14px">
+    <div style="padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <label for="fp-metal-malzeme" style="flex:1 1 260px;font-size:13px"><b>CANIAS malzeme kodunu girin</b><span style="display:block;font-size:12px;color:var(--text-muted)">Fason metal işçiliğinin malzeme kodu. Bir kez girilir; Excel satırları bu kodla yazılır. Kopyalama kodsuz da çalışır.</span></label>
+      <input id="fp-metal-malzeme" class="mono" style="width:170px;margin:0" maxlength="30" autocomplete="off" value="${esc(s.malzeme)}" onkeydown="if(event.key==='Enter') fpMetalMalzemeKaydet()">
+      <button class="btn-primary" style="width:auto" onclick="fpMetalMalzemeKaydet()">Kaydet</button>
+      ${s.malzeme ? `<button class="btn-ghost" style="width:auto" onclick="fpMetalKodAcik=false; render()">Vazgeç</button>` : ''}
+    </div></div>`;
   if(n && typeof XLSX === 'undefined' && typeof loadScriptOnce === 'function') loadScriptOnce(LAZY_LIB_URLS.xlsx).catch(() => {});
   return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px">
-    <button class="btn-primary" ${n ? '' : 'disabled'} title="İstek no'su olmayan paketler CANIAS yükleme şablonuna yazılır" onclick="fpExcelOlustur(false)">${ico('file', 14)} Excel oluştur${n ? ` (${n})` : ''}</button>
-    ${typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function' ? `<button class="btn-ghost mb-mini" title="Yazılacak ŞABLON dosyasını yeniden seç" onclick="fpExcelOlustur(true)">Dosyayı değiştir</button>` : ''}
-    <span style="font-size:12px;color:var(--text-muted)">Malzeme ${FP_EXCEL_SABIT.malzeme} · öncelik ${FP_EXCEL_SABIT.oncelik} · miktar ${FP_EXCEL_SABIT.miktar} · ihtiyaç ${fpIhtiyacTarihi()} · satın alma ${FP_EXCEL_SABIT.satinalma} · ${FP_EXCEL_SABIT.birim}</span>
+    <button class="btn-primary" ${n ? '' : 'disabled'} title="İstek no'su olmayan paketler CANIAS yükleme şablonuna yazılır" onclick="fpExcelOlustur(false,'${tip}')">${ico('file', 14)} Excel oluştur${n ? ` (${n})` : ''}</button>
+    ${typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function' ? `<button class="btn-ghost mb-mini" title="Yazılacak ŞABLON dosyasını yeniden seç" onclick="fpExcelOlustur(true,'${tip}')">Dosyayı değiştir</button>` : ''}
+    <span style="font-size:12px;color:var(--text-muted)">Malzeme ${esc(s.malzeme)} · öncelik ${s.oncelik} · miktar ${s.miktar} · ihtiyaç ${fpIhtiyacTarihi()} · satın alma ${s.satinalma} · ${s.birim}</span>${tip === 'metal' ? `<button class="btn-ghost mb-mini" onclick="fpMetalKodAcik=true; render()">Kodu değiştir</button>` : ''}
   </div>`;
 }

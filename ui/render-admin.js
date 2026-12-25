@@ -962,7 +962,9 @@ const STOK_BOLUMLERI = [
      parçalar kendiliğinden buraya düşer (js/kalite.js). */
   { key:'yarimamul', ikon:'katman', label:'Yarı Mamul', alt:'FKK red · başka işte kullanılabilir', gor:()=>stokHammaddeGor() },
   /* Fason ısıl işlem paketleri (15.10.2026): gönderimde girilen tür/HRC/KG, ERP isteği için kopyala + istek no (ui/fason-paket.js) */
-  { key:'isil', ikon:'box', label:'Isıl İşlem', alt:'fason paketleri · istek no', gor:()=>stokHammaddeGor() }
+  { key:'isil', ikon:'box', label:'Isıl İşlem', alt:'fason paketleri · istek no', gor:()=>stokHammaddeGor() },
+  /* Fason metal işçiliği (24.12.2026): ısıl dışındaki fason makineler (FMI, FPT) — js/fason-metal.js, aynı liste ekranı */
+  { key:'metal', ikon:'wrench', label:'Fason Metal', alt:'dışarıda işlenen · istek no', gor:()=>stokHammaddeGor() }
 ];
 
 /* ---- Bölümler: her modülde aynı fiiller, aynı sırada ----
@@ -1686,7 +1688,8 @@ function renderStokScreen(){
   else if(stokSubView==='malzeme') icerik = `<div class="settings-wrap">${renderMalzemeStokScreen()}</div>`;
   else if(stokSubView==='bekleyen') icerik = renderMalzemeBekleyen();
   else if(stokSubView==='yarimamul') icerik = renderYariMamul();
-  else if(stokSubView==='isil') icerik = (typeof renderFasonPaketleri==='function' ? renderFasonPaketleri() : '');
+  else if(stokSubView==='isil') icerik = (typeof renderFasonPaketleri==='function' ? renderFasonPaketleri('isil') : '');
+  else if(stokSubView==='metal') icerik = (typeof renderFasonPaketleri==='function' ? renderFasonPaketleri('metal') : '');
   else                             icerik = '';
 
   return `<div class="stok-govde">${topHeader}${ray}<div class="stok-icerik">${bolumSatiri}${icerik}</div></div>`;
@@ -1750,7 +1753,7 @@ let stokListeAramaIle = false;
      metin); başka bölümdeyken (Giriş, Hareketler…) yazılınca Durum'a geçer.
    · Malzeme Bekleyenler / Yarı Mamul / Isıl İşlem — kendi listelerini süzer (stokSekmeArama).
    · Genel Bakış — eskisi gibi tüm kaynaklarda. */
-let stokSekmeArama = { bekleyen: '', yarimamul: '', isil: '' };
+let stokSekmeArama = { bekleyen: '', yarimamul: '', isil: '', metal: '' };
 function stokAramaKelimeleri(q){ return trNorm(String(q || '').trim()).split(/\s+/).filter(Boolean); }
 function stokAramaUyar(kel, metin){ if(!kel.length) return true; const m = trNorm(String(metin || '')); return kel.every(k => m.includes(k)); }
 function stokUstArama(){
@@ -1766,7 +1769,8 @@ function stokUstArama(){
                 yaz: q => { malzemeAramaMetni = q; if(q) duruma('malzeme', 'durum', () => { malzemeSubView = 'durum'; }); } },
     bekleyen: { ph: 'Bekleyenlerde ara — iş emri, mamul, hammadde, istek no…' },
     yarimamul:{ ph: 'Yarı mamulde ara — iş emri, mamul, neden…' },
-    isil:     { ph: 'Isıl işlemde ara — iş emri, mamul, istek no, tür…' }
+    isil:     { ph: 'Isıl işlemde ara — iş emri, mamul, istek no, tür…' },
+    metal:    { ph: 'Fason metalde ara — iş emri, mamul, istek no, yapılacak iş…' }
   }[v] || { ph: 'Ara…' };
   if(!t.oku){ t.oku = () => stokSekmeArama[v] || ''; t.yaz = q => { stokSekmeArama[v] = q; }; }
   return t;
@@ -2078,6 +2082,7 @@ function renderIyGecmisModal(){
               ${e.kalite ? `<div style="font-size:12px;color:${kaliteDagilim(e.kalite).red?'var(--danger)':kaliteDagilim(e.kalite).sartli?'var(--warn)':'var(--success)'};margin-top:4px">Kalite: ${esc(kaliteOzetMetni(e.kalite))}${e.kalite.redNeden?` · red: ${esc(e.kalite.redNeden)}`:''}${e.kalite.sartliNeden?` · şartlı: ${esc(e.kalite.sartliNeden)}`:''}${kaliteAciklamaMetni(e.kalite)?` — ${esc(kaliteAciklamaMetni(e.kalite))}`:''}${e.kalite.redHataOp||e.kalite.sartliHataOp?` · hata: ${[e.kalite.redHataOp,e.kalite.sartliHataOp].filter(Boolean).map(h=>esc(kaliteHataMetni(h))).join(', ')}`:''} · ${esc(e.kalite.name||'')}</div>` : ''}
               ${kaliteGecmisEkHtml(e)}
               ${(e.fasonIsilTur || e.fasonIsilSertlik) ? `<div style="font-size:12px;margin-top:4px">Isıl işlem: <b>${esc([].concat(e.fasonIsilTur ? (Array.isArray(e.fasonIsilTur) ? e.fasonIsilTur : Object.values(e.fasonIsilTur)) : []).join(' + ') || '—')}</b>${e.fasonIsilSertlik && typeof fasonIsilSertlikYazi==='function' ? ` · <b>${esc(fasonIsilSertlikYazi(e.fasonIsilSertlik))}</b>` : ''}${typeof fasonBirimKg==='function' && fasonBirimKg(e) ? ` · <b>${fasonKgYazi(Number(e.fasonKg))} kg</b> (1 adet ${fasonKgYazi(fasonBirimKg(e))} kg)` : ''}</div>` : ''}
+              ${e.fasonIs ? `<div style="font-size:12px;margin-top:4px">Fason iş: <b>${esc(e.fasonIs)}</b>${e.fasonIstekNo ? ` · İstek <b>${esc(e.fasonIstekNo)}</b>` : ''}</div>` : ''}
               ${e.sonrakiMakine ? `<div style="font-size:12px;color:var(--text-muted);margin-top:4px">${ico('chevronRight',11)} Sıradaki: ${esc(e.sonrakiMakine)}</div>` : ''}
               ${e.yerDuzeltme ? Object.values(e.yerDuzeltme).sort((a,b)=>(a.ts||0)-(b.ts||0)).map(d=>`<div style="font-size:11.5px;color:var(--warn);margin-top:3px">Yer düzeltildi: ${esc(d.eskiYer||'—')} → ${esc(d.yeniYer||'—')} · ${esc(d.kimAd||d.kim||'')} · ${fmtDT(d.ts)}</div>`).join('') : ''}
             </div>`;

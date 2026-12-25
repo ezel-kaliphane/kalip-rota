@@ -466,7 +466,7 @@ function confirmKismiAktar(id){
   /* Fason ısıl paket bilgisi (16.10.2026 hata taraması): aktarılan kısım da aynı paketin parçası — tür,
      sertlik, paket ve istek no taşınır; iş emri kg'si adede göre bölünür. Yoksa kalan kayıtta
      "1 adet kg" katlanıyor (kg aynı, adet azalmış), aktarılan kısım da listede bilgisiz paket görünüyordu. */
-  ['fasonIsilTur', 'fasonIsilSertlik', 'fasonPaket', 'fasonIstekNo'].forEach(k => { if(e[k] != null) childEntry[k] = e[k]; });
+  ['fasonIsilTur', 'fasonIsilSertlik', 'fasonIs', 'fasonPaket', 'fasonIstekNo'].forEach(k => { if(e[k] != null) childEntry[k] = e[k]; });
   const updates = {};
   if(Number(e.fasonKg) > 0){
     const kgCocuk = Math.round(Number(e.fasonKg) * miktar / mevcut * 1000) / 1000;
